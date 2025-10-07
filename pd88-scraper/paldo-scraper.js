@@ -176,6 +176,53 @@ async function saveToJSON(data, reportType, dateString) {
 
     console.log(`\n${"=".repeat(50)}`);
     console.log("🎉 All reports processed successfully!");
+
+    // Take screenshot and save as PDF
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("📸 Taking screenshot of summary page...");
+
+    // Make sure we're on the summary page
+    await page.goto("https://pd888.nigaxo.com/report/summary-new");
+
+    // Set viewport to a larger size to capture more content
+    await page.setViewportSize({ width: 1280, height: 670 });
+    console.log("🖥️ Set browser to fullscreen size (1280x670)");
+
+    // Wait for page to fully load and render
+    await page.waitForTimeout(5000);
+
+    // Create folder for the date if it doesn't exist
+    const folderName = `summary-${today}`;
+    const folderPath = path.join(__dirname, folderName);
+
+    if (!fs.existsSync(folderPath)) {
+      fs.mkdirSync(folderPath, { recursive: true });
+    }
+
+    // Generate PDF filename
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const pdfFilename = `summary-page-${timestamp}.pdf`;
+    const pdfPath = path.join(folderPath, pdfFilename);
+
+    // Save page as PDF with fullscreen dimensions
+    await page.pdf({
+      path: pdfPath,
+      format: "A3", // Changed to A3 for more space
+      landscape: true, // Landscape orientation for wider content
+      printBackground: true,
+      margin: {
+        top: "10px",
+        right: "10px",
+        bottom: "10px",
+        left: "10px",
+      },
+    });
+
+    console.log(`✅ Screenshot saved as PDF: ${folderName}/${pdfFilename}`);
+    console.log(`📁 PDF location: ${pdfPath}`);
+
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("🎉 All tasks completed successfully!");
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
   } finally {
