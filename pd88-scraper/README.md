@@ -9,6 +9,7 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Usage](#usage)
+- [Testing](#testing)
 - [Project Structure](#project-structure)
 - [Output Format](#output-format)
 - [Architecture](#architecture)
@@ -30,6 +31,7 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
 - **Configurable** - All settings managed via environment variables
 - **Error Handling** - Comprehensive error logging with stack traces
 - **Clean Architecture** - Modular, maintainable, and testable code
+- **Comprehensive Tests** - 47 tests with 67% code coverage using Jest
 
 ## 🔧 Prerequisites
 
@@ -181,18 +183,84 @@ node paldo-scraper.js
 ✨ Data matched: Screenshot and API captured from same page load
 ```
 
+## 🧪 Testing
+
+This project includes a comprehensive test suite using **Jest** to ensure reliability and code quality.
+
+### Quick Start
+
+```bash
+# Run all tests
+npm test
+
+# Run tests in watch mode (auto-rerun on changes)
+npm run test:watch
+
+# Generate coverage report
+npm run test:coverage
+```
+
+### Test Statistics
+
+- **Total Tests**: 47 ✅
+- **Test Suites**: 5
+- **Code Coverage**: 67.28%
+- **Status**: All Passing
+
+### Test Organization
+
+```
+__tests__/
+├── utils.test.js              # Utility function tests (7 tests)
+├── browser-actions.test.js    # Browser automation tests (11 tests)
+├── api-fetching.test.js       # API endpoint tests (8 tests)
+├── file-operations.test.js    # File I/O tests (9 tests)
+└── config.test.js             # Configuration tests (12 tests)
+```
+
+### Coverage Report
+
+```
+File              | % Stmts | % Branch | % Funcs | % Lines
+------------------|---------|----------|---------|----------
+paldo-scraper.js  |  67.28  |   50.00  |  76.92  |  67.28
+```
+
+**Well Covered:**
+
+- ✅ Utility functions (100%)
+- ✅ Configuration (100%)
+- ✅ File operations (85%)
+- ✅ API fetching (70%)
+
+**For detailed testing documentation**, see [TESTING.md](./TESTING.md).
+
 ## 📁 Project Structure
 
 ```
 paldo888-scraper/
-├── paldo-scraper.js      # Main scraper script
-├── package.json          # Project dependencies
-├── package-lock.json     # Locked dependency versions
-├── .env                  # Environment variables (ignored by git)
-├── .env.example          # Environment variables template
-├── .gitignore            # Git ignore rules
-├── README.md             # This file
-└── summary-YYYY-MM-DD/   # Output directory (created automatically)
+├── __tests__/                # Test suite
+│   ├── utils.test.js
+│   ├── browser-actions.test.js
+│   ├── api-fetching.test.js
+│   ├── file-operations.test.js
+│   └── config.test.js
+├── paldo-scraper.js          # Main scraper script
+├── jest.config.js            # Jest configuration
+├── package.json              # Project dependencies
+├── package-lock.json         # Locked dependency versions
+├── .env                      # Environment variables (ignored by git)
+├── .env.example              # Environment variables template
+├── .gitignore                # Git ignore rules
+├── README.md                 # Main documentation
+├── TESTING.md                # Testing guide
+├── API.md                    # API reference
+├── CONTRIBUTING.md           # Contribution guidelines
+├── QUICKSTART.md             # Quick setup guide
+├── CHANGELOG.md              # Version history
+├── LICENSE                   # ISC License
+├── coverage/                 # Test coverage reports (generated)
+└── summary-YYYY-MM-DD/       # Output directory (created automatically)
     └── summary-TIMESTAMP/
         ├── summary-TIMESTAMP.json      # Combined API data
         └── summary-page-TIMESTAMP.pdf  # Page screenshot
@@ -406,10 +474,34 @@ Contributions are welcome! Please follow these guidelines:
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/amazing-feature`
 3. Make your changes
-4. Test thoroughly
-5. Commit with clear message: `git commit -m 'feat: add amazing feature'`
-6. Push to branch: `git push origin feature/amazing-feature`
-7. Open a Pull Request
+4. **Run tests**: `npm test` (all tests must pass!)
+5. **Check coverage**: `npm run test:coverage` (aim for 80%+)
+6. Commit with clear message: `git commit -m 'feat: add amazing feature'`
+7. Push to branch: `git push origin feature/amazing-feature`
+8. Open a Pull Request
+
+### Testing
+
+This project uses **Jest** for testing with comprehensive test coverage:
+
+```bash
+# Run all tests
+npm test
+
+# Run tests in watch mode
+npm run test:watch
+
+# Generate coverage report
+npm run test:coverage
+```
+
+**Current Test Stats:**
+
+- ✅ 47 tests passing
+- 📊 67.28% code coverage
+- 🎯 5 test suites
+
+For detailed testing documentation, see [TESTING.md](./TESTING.md).
 
 ### Coding Standards
 
@@ -417,6 +509,7 @@ Contributions are welcome! Please follow these guidelines:
 - Use clear, descriptive function names
 - Add comments for complex logic
 - Keep functions small and focused
+- **Write tests for new features**
 - Update documentation for new features
 
 ### Commit Message Format
