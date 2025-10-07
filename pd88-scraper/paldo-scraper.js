@@ -3,20 +3,32 @@ const fs = require("fs");
 const path = require("path");
 
 // Function to save data to JSON
-async function saveToJSON(data) {
+async function saveToJSON(data, reportType, dateString) {
   try {
+    // Create folder name based on date
+    const folderName = `summary-${dateString}`;
+    const folderPath = path.join(__dirname, folderName);
+
+    // Create directory if it doesn't exist
+    if (!fs.existsSync(folderPath)) {
+      fs.mkdirSync(folderPath, { recursive: true });
+      console.log(`📁 Created folder: ${folderName}`);
+    }
+
     // Create timestamp for filename
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `transaction-summary-${timestamp}.json`;
-    const filepath = path.join(__dirname, filename);
+    const filename = `${reportType}-summary-${timestamp}.json`;
+    const filepath = path.join(folderPath, filename);
 
-    console.log("💾 Processing data for JSON export...");
+    console.log(`💾 Processing ${reportType} data for JSON export...`);
     console.log("📊 Data structure:", typeof data);
 
     // Write data as JSON with pretty formatting
     fs.writeFileSync(filepath, JSON.stringify(data, null, 2), "utf8");
 
-    console.log(`✅ Data saved to JSON: ${path.basename(filename)}`);
+    console.log(
+      `✅ Data saved to JSON: ${folderName}/${path.basename(filename)}`
+    );
     console.log(`📁 File location: ${filepath}`);
 
     // Log some statistics
@@ -28,7 +40,7 @@ async function saveToJSON(data) {
       }
     }
   } catch (error) {
-    console.error("❌ Error saving to JSON:", error);
+    console.error(`❌ Error saving ${reportType} to JSON:`, error);
   }
 }
 
@@ -61,97 +73,109 @@ async function saveToJSON(data) {
     await page.goto("https://pd888.nigaxo.com/report/summary-new");
     await page.waitForTimeout(3000);
 
-    console.log("📊 Making API request to fetch transaction summary...");
-
     // Get today's date in YYYY-MM-DD format
     const today = new Date().toISOString().split("T")[0];
     console.log(`📅 Using date range: ${today} to ${today}`);
 
-    const apiResponse = await page.evaluate(async (dateString) => {
-      try {
-        const response = await fetch(
-          "https://pd888.vobaka.com/api/report/summary-transaction",
-          {
-            method: "POST",
-            headers: {
-              Accept: "application/json, text/javascript, */*; q=0.01",
-              "Content-Type":
-                "application/x-www-form-urlencoded; charset=UTF-8",
-              "X-API-Key": "ZwZykNvUs7q5rj4QTJjE5fCtYH38SF7j",
-              Origin: "https://pd888.nigaxo.com",
-              Referer: "https://pd888.nigaxo.com/",
-              "User-Agent": navigator.userAgent,
-            },
-            body: `website=0&currency=PHP&date_from=${dateString}&date_to=${dateString}&sort=&order=`,
-          }
-        );
+    // Define the API endpoints to scrape
+    const endpoints = [
+      {
+        url: "https://pd888.vobaka.com/api/report/summary-transaction",
+        name: "transaction",
+        description: "Transaction Summary",
+      },
+      {
+        url: "https://pd888.vobaka.com/api/report/summary-bonus",
+        name: "bonus",
+        description: "Bonus Summary",
+      },
+      {
+        url: "https://pd888.vobaka.com/api/report/summary-winlose",
+        name: "winlose",
+        description: "Win/Loss Summary",
+      },
+    ];
 
-        console.log("📡 Response status:", response.status);
-        console.log(
-          "📡 Response headers:",
-          Object.fromEntries(response.headers.entries())
-        );
+    // Fetch data from all endpoints
+    for (const endpoint of endpoints) {
+      console.log(`\n${"=".repeat(50)}`);
+      console.log(`📊 Fetching ${endpoint.description}...`);
+      console.log(`🔗 Endpoint: ${endpoint.url}`);
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.log("❌ Error response:", errorText);
-          return {
-            error: true,
-            status: response.status,
-            statusText: response.statusText,
-            response: errorText,
-          };
-        }
+      const apiResponse = await page.evaluate(
+        async (params) => {
+          try {
+            const response = await fetch(params.apiUrl, {
+              method: "POST",
+              headers: {
+                Accept: "application/json, text/javascript, */*; q=0.01",
+                "Content-Type":
+                  "application/x-www-form-urlencoded; charset=UTF-8",
+                "X-API-Key": "ZwZykNvUs7q5rj4QTJjE5fCtYH38SF7j",
+                Origin: "https://pd888.nigaxo.com",
+                Referer: "https://pd888.nigaxo.com/",
+                "User-Agent": navigator.userAgent,
+              },
+              body: `website=0&currency=PHP&date_from=${params.dateString}&date_to=${params.dateString}&sort=&order=`,
+            });
 
-        const text = await response.text();
-        console.log("📄 Response length:", text.length);
-        console.log("📄 Response preview:", text.substring(0, 300));
+            console.log("📡 Response status:", response.status);
 
-        try {
-          const parsed = JSON.parse(text);
-          console.log("✅ Successfully parsed JSON response");
-          console.log("📊 Response structure:", Object.keys(parsed));
-
-          // Log more details about the structure
-          if (parsed.rows) {
-            console.log(
-              "📋 Found 'rows' property with",
-              parsed.rows.length,
-              "items"
-            );
-            if (parsed.rows.length > 0) {
-              console.log("📋 Sample row keys:", Object.keys(parsed.rows[0]));
+            if (!response.ok) {
+              const errorText = await response.text();
+              console.log("❌ Error response:", errorText);
+              return {
+                error: true,
+                status: response.status,
+                statusText: response.statusText,
+                response: errorText,
+              };
             }
+
+            const text = await response.text();
+            console.log("📄 Response length:", text.length);
+
+            try {
+              const parsed = JSON.parse(text);
+              console.log("✅ Successfully parsed JSON response");
+
+              // Log details about the structure
+              if (parsed.rows) {
+                console.log("📋 Found", parsed.rows.length, "records");
+              }
+
+              return parsed;
+            } catch (e) {
+              console.log("❌ Failed to parse JSON:", e.message);
+              return { raw_response: text, parse_error: e.message };
+            }
+          } catch (fetchError) {
+            console.log("❌ Fetch error:", fetchError.message);
+            return { error: true, fetch_error: fetchError.message };
           }
+        },
+        { apiUrl: endpoint.url, dateString: today }
+      );
 
-          return parsed;
-        } catch (e) {
-          console.log("❌ Failed to parse JSON:", e.message);
-          return { raw_response: text, parse_error: e.message };
+      if (apiResponse.error) {
+        console.log(`❌ ${endpoint.description} request failed:`, apiResponse);
+        await saveToJSON(apiResponse, endpoint.name, today);
+      } else {
+        console.log(`✅ ${endpoint.description} request successful!`);
+        if (apiResponse.rows) {
+          console.log(`📋 Total rows: ${apiResponse.rows.length}`);
         }
-      } catch (fetchError) {
-        console.log("❌ Fetch error:", fetchError.message);
-        return { error: true, fetch_error: fetchError.message };
-      }
-    }, today);
 
-    if (apiResponse.error) {
-      console.log("❌ API request failed:", apiResponse);
-      // Still save the error for analysis
-      await saveToJSON(apiResponse);
-    } else {
-      console.log("✅ API request successful!");
-      console.log("📋 Data summary:");
-      if (apiResponse.rows) {
-        console.log(`  - Total rows: ${apiResponse.rows.length}`);
-        console.log(`  - Data structure: Transaction summary records`);
+        // Save to JSON
+        await saveToJSON(apiResponse, endpoint.name, today);
       }
 
-      // Save to JSON
-      await saveToJSON(apiResponse);
+      // Wait a bit between requests to avoid rate limiting
+      await page.waitForTimeout(1000);
     }
 
-    console.log("🎉 Process completed successfully!");
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("🎉 All reports processed successfully!");
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
   } finally {
