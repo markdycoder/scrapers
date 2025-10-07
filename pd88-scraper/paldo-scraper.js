@@ -1,6 +1,7 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
+require("dotenv").config();
 
 (async () => {
   let browser;
@@ -18,10 +19,10 @@ const path = require("path");
     await page.goto("https://pd888.nigaxo.com/login");
     await page.waitForTimeout(2000);
 
-    // Fill login credentials
+    // Fill login credentials from environment variables
     console.log("🔐 Filling login credentials...");
-    await page.fill('input[name="username"]', "datascraper");
-    await page.fill('input[name="password"]', "superdata");
+    await page.fill('input[name="username"]', process.env.USERNAME);
+    await page.fill('input[name="password"]', process.env.PASSWORD);
 
     // Submit login
     console.log("👆 Clicking login button...");
@@ -30,14 +31,37 @@ const path = require("path");
 
     console.log("✅ Logged in successfully!");
 
-    // Navigate to reports page to establish proper context
-    console.log("🔄 Navigating to reports page...");
-    await page.goto("https://pd888.nigaxo.com/report/summary-new");
-    await page.waitForTimeout(3000);
-
     // Get today's date in YYYY-MM-DD format
     const today = new Date().toISOString().split("T")[0];
     console.log(`📅 Using date range: ${today} to ${today}`);
+
+    // Create folder structure early for file storage
+    const dateFolderName = `summary-${today}`;
+    const runFolderName = `summary-${runTimestamp}`;
+    const dateFolderPath = path.join(__dirname, dateFolderName);
+    const runFolderPath = path.join(dateFolderPath, runFolderName);
+
+    if (!fs.existsSync(runFolderPath)) {
+      fs.mkdirSync(runFolderPath, { recursive: true });
+      console.log(`� Created folder: ${dateFolderName}/${runFolderName}`);
+    }
+
+    // Navigate to reports page - this triggers the 3 API endpoints
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("🔄 Navigating to reports page...");
+    console.log("📍 URL: https://pd888.nigaxo.com/report/summary-new");
+    console.log("🎯 This page triggers all 3 API endpoints");
+
+    // Set viewport to fullscreen before loading
+    await page.setViewportSize({ width: 1280, height: 670 });
+    console.log("🖥️  Browser set to fullscreen (1280x670)");
+
+    await page.goto("https://pd888.nigaxo.com/report/summary-new");
+    await page.waitForTimeout(5000);
+
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("� Capturing data and screenshot from same page load");
+    console.log("🎯 Objective: Match PDF with API data perfectly");
 
     // Define the API endpoints to scrape
     const endpoints = [
@@ -139,23 +163,7 @@ const path = require("path");
     }
 
     console.log(`\n${"=".repeat(50)}`);
-    console.log("🎉 All reports processed successfully!");
-
-    // Save all summaries to a single JSON file
-    console.log(`\n${"=".repeat(50)}`);
-    console.log("� Saving combined summary data...");
-
-    // Create folder structure: summary-YYYY-MM-DD/summary-timestamp/
-    const dateFolderName = `summary-${today}`;
-    const runFolderName = `summary-${runTimestamp}`;
-    const dateFolderPath = path.join(__dirname, dateFolderName);
-    const runFolderPath = path.join(dateFolderPath, runFolderName);
-
-    // Create directories if they don't exist
-    if (!fs.existsSync(runFolderPath)) {
-      fs.mkdirSync(runFolderPath, { recursive: true });
-      console.log(`� Created folder: ${dateFolderName}/${runFolderName}`);
-    }
+    console.log("💾 Saving combined API data to JSON...");
 
     // Create combined JSON filename
     const jsonFilename = `summary-${runTimestamp}.json`;
@@ -164,36 +172,22 @@ const path = require("path");
     // Write combined data as JSON with pretty formatting
     fs.writeFileSync(jsonPath, JSON.stringify(allSummaries, null, 2), "utf8");
 
-    console.log(
-      `✅ Combined data saved to JSON: ${dateFolderName}/${runFolderName}/${jsonFilename}`
-    );
-    console.log(`📁 File location: ${jsonPath}`);
+    console.log(`✅ JSON saved: ${jsonFilename}`);
     console.log(`📊 Summary keys: ${Object.keys(allSummaries).join(", ")}`);
 
-    // Take screenshot and save as PDF
+    // Take screenshot and save as PDF (page already loaded)
     console.log(`\n${"=".repeat(50)}`);
-    console.log("📸 Taking screenshot of summary page...");
+    console.log("📸 Capturing PDF screenshot...");
 
-    // Make sure we're on the summary page
-    await page.goto("https://pd888.nigaxo.com/report/summary-new");
-
-    // Set viewport to a larger size to capture more content
-    await page.setViewportSize({ width: 1280, height: 670 });
-    console.log("🖥️ Set browser to fullscreen size (1280x670)");
-
-    // Wait for page to fully load and render
-    await page.waitForTimeout(5000);
-
-    // Generate PDF filename
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const pdfFilename = `summary-page-${timestamp}.pdf`;
+    // Generate PDF filename using same timestamp as JSON for matching
+    const pdfFilename = `summary-page-${runTimestamp}.pdf`;
     const pdfPath = path.join(runFolderPath, pdfFilename);
 
     // Save page as PDF with fullscreen dimensions
     await page.pdf({
       path: pdfPath,
-      format: "A3", // Changed to A3 for more space
-      landscape: true, // Landscape orientation for wider content
+      format: "A3",
+      landscape: true,
       printBackground: true,
       margin: {
         top: "10px",
@@ -203,16 +197,16 @@ const path = require("path");
       },
     });
 
-    console.log(
-      `✅ Screenshot saved as PDF: ${dateFolderName}/${runFolderName}/${pdfFilename}`
-    );
-    console.log(`📁 PDF location: ${pdfPath}`);
+    console.log(`✅ PDF saved: ${pdfFilename}`);
 
     console.log(`\n${"=".repeat(50)}`);
     console.log("🎉 All tasks completed successfully!");
     console.log(`📂 Output folder: ${dateFolderName}/${runFolderName}/`);
-    console.log(`   - ${jsonFilename}`);
-    console.log(`   - ${pdfFilename}`);
+    console.log(`   📄 ${jsonFilename} (API data)`);
+    console.log(`   📑 ${pdfFilename} (Screenshot)`);
+    console.log(
+      `\n✨ Data matched: Screenshot and API captured from same page load`
+    );
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
   } finally {
