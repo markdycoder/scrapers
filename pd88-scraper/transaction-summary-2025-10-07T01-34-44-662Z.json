@@ -1,0 +1,74 @@
+{
+  "rows": [
+    {
+      "type": "Deposit",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Withdrawal",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Rebate",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Adjustment",
+      "member": 2,
+      "count": 3,
+      "amount": "50.0000",
+      "fee": "0.0000"
+    },
+    {
+      "type": "Bonus",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Agent Transfer",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Agent Deduct",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Commission",
+      "member": 0,
+      "count": 0,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Member",
+      "member": "-",
+      "count": 31,
+      "amount": 0,
+      "fee": 0
+    },
+    {
+      "type": "Register",
+      "member": "-",
+      "count": 1,
+      "amount": 0,
+      "fee": 0
+    }
+  ]
+}

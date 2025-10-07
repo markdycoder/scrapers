@@ -1,107 +1,34 @@
 const { chromium } = require("playwright");
-const createCsvWriter = require("csv-writer").createObjectCsvWriter;
 const fs = require("fs");
 const path = require("path");
 
-// Function to save data to CSV
-async function saveToCSV(data) {
+// Function to save data to JSON
+async function saveToJSON(data) {
   try {
     // Create timestamp for filename
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `transaction-summary-${timestamp}.csv`;
+    const filename = `transaction-summary-${timestamp}.json`;
     const filepath = path.join(__dirname, filename);
 
-    console.log("💾 Processing data for CSV export...");
+    console.log("💾 Processing data for JSON export...");
     console.log("📊 Data structure:", typeof data);
 
-    let records = [];
+    // Write data as JSON with pretty formatting
+    fs.writeFileSync(filepath, JSON.stringify(data, null, 2), "utf8");
 
-    // Handle the API response structure properly
-    if (data && typeof data === "object") {
-      // Check if it's the expected API response format
-      if (data.rows && Array.isArray(data.rows)) {
-        records = data.rows;
-        console.log(`📋 Found ${records.length} transaction records`);
-      } else if (Array.isArray(data)) {
-        records = data;
-        console.log(`📋 Found ${records.length} records in array format`);
-      } else if (data.data && Array.isArray(data.data)) {
-        records = data.data;
-        console.log(`📋 Found ${records.length} records in data property`);
-      } else {
-        // Single object or unknown structure
-        records = [data];
-        console.log("📋 Treating as single record");
-      }
-    }
-
-    if (records.length === 0) {
-      console.log("⚠️ No records found, saving raw response for analysis");
-      // Save raw response
-      const debugWriter = createCsvWriter({
-        path: filepath.replace(".csv", "-raw.csv"),
-        header: [{ id: "response", title: "Raw API Response" }],
-      });
-      await debugWriter.writeRecords([
-        { response: JSON.stringify(data, null, 2) },
-      ]);
-      console.log(
-        `📝 Raw response saved to: ${path.basename(
-          filepath.replace(".csv", "-raw.csv")
-        )}`
-      );
-      return;
-    }
-
-    // Flatten nested objects for CSV export
-    const flattenedRecords = records.map((record) => {
-      const flatRecord = {};
-
-      function flatten(obj, prefix = "") {
-        for (const [key, value] of Object.entries(obj)) {
-          const newKey = prefix ? `${prefix}_${key}` : key;
-
-          if (
-            value !== null &&
-            typeof value === "object" &&
-            !Array.isArray(value)
-          ) {
-            flatten(value, newKey);
-          } else if (Array.isArray(value)) {
-            flatRecord[newKey] = JSON.stringify(value);
-          } else {
-            flatRecord[newKey] = value;
-          }
-        }
-      }
-
-      flatten(record);
-      return flatRecord;
-    });
-
-    // Get all unique keys from all records to create headers
-    const headers = [...new Set(flattenedRecords.flatMap(Object.keys))].sort();
-
-    console.log(
-      `📊 CSV will have ${headers.length} columns: ${headers
-        .slice(0, 5)
-        .join(", ")}${headers.length > 5 ? "..." : ""}`
-    );
-
-    // Create CSV writer
-    const csvWriter = createCsvWriter({
-      path: filepath,
-      header: headers.map((key) => ({ id: key, title: key })),
-    });
-
-    // Write to CSV
-    await csvWriter.writeRecords(flattenedRecords);
-    console.log(`✅ Data saved to CSV: ${path.basename(filename)}`);
+    console.log(`✅ Data saved to JSON: ${path.basename(filename)}`);
     console.log(`📁 File location: ${filepath}`);
-    console.log(`📊 Records exported: ${flattenedRecords.length}`);
-    console.log(`📊 Columns: ${headers.length}`);
+
+    // Log some statistics
+    if (data && typeof data === "object") {
+      if (data.rows && Array.isArray(data.rows)) {
+        console.log(`📊 Records exported: ${data.rows.length}`);
+      } else if (Array.isArray(data)) {
+        console.log(`📊 Records exported: ${data.length}`);
+      }
+    }
   } catch (error) {
-    console.error("❌ Error saving to CSV:", error);
+    console.error("❌ Error saving to JSON:", error);
   }
 }
 
@@ -136,7 +63,11 @@ async function saveToCSV(data) {
 
     console.log("📊 Making API request to fetch transaction summary...");
 
-    const apiResponse = await page.evaluate(async () => {
+    // Get today's date in YYYY-MM-DD format
+    const today = new Date().toISOString().split("T")[0];
+    console.log(`📅 Using date range: ${today} to ${today}`);
+
+    const apiResponse = await page.evaluate(async (dateString) => {
       try {
         const response = await fetch(
           "https://pd888.vobaka.com/api/report/summary-transaction",
@@ -151,7 +82,7 @@ async function saveToCSV(data) {
               Referer: "https://pd888.nigaxo.com/",
               "User-Agent": navigator.userAgent,
             },
-            body: "website=0&currency=PHP&date_from=2025-10-06&date_to=2025-10-06&sort=&order=",
+            body: `website=0&currency=PHP&date_from=${dateString}&date_to=${dateString}&sort=&order=`,
           }
         );
 
@@ -202,12 +133,12 @@ async function saveToCSV(data) {
         console.log("❌ Fetch error:", fetchError.message);
         return { error: true, fetch_error: fetchError.message };
       }
-    });
+    }, today);
 
     if (apiResponse.error) {
       console.log("❌ API request failed:", apiResponse);
       // Still save the error for analysis
-      await saveToCSV(apiResponse);
+      await saveToJSON(apiResponse);
     } else {
       console.log("✅ API request successful!");
       console.log("📋 Data summary:");
@@ -216,8 +147,8 @@ async function saveToCSV(data) {
         console.log(`  - Data structure: Transaction summary records`);
       }
 
-      // Save to CSV
-      await saveToCSV(apiResponse);
+      // Save to JSON
+      await saveToJSON(apiResponse);
     }
 
     console.log("🎉 Process completed successfully!");
