@@ -7,10 +7,10 @@ require("dotenv").config();
 // CONFIGURATION
 // ============================================
 const CONFIG = {
-  LOGIN_URL: "https://pd888.nigaxo.com/login",
-  REPORTS_URL: "https://pd888.nigaxo.com/report/summary-new",
-  API_BASE_URL: "https://pd888.vobaka.com/api/report",
-  API_KEY: "ZwZykNvUs7q5rj4QTJjE5fCtYH38SF7j",
+  LOGIN_URL: process.env.LOGIN_URL,
+  REPORTS_URL: process.env.REPORTS_URL,
+  API_BASE_URL: process.env.API_BASE_URL,
+  API_KEY: process.env.API_KEY,
   VIEWPORT: { width: 1280, height: 670 },
   PDF_FORMAT: "A3",
   TIMEOUTS: {
@@ -94,7 +94,9 @@ async function navigateToReportsPage(page) {
   console.log("🎯 This page triggers all 3 API endpoints");
 
   await page.setViewportSize(CONFIG.VIEWPORT);
-  console.log(`🖥️  Browser set to fullscreen (${CONFIG.VIEWPORT.width}x${CONFIG.VIEWPORT.height})`);
+  console.log(
+    `🖥️  Browser set to fullscreen (${CONFIG.VIEWPORT.width}x${CONFIG.VIEWPORT.height})`
+  );
 
   await page.goto(CONFIG.REPORTS_URL);
   await page.waitForTimeout(CONFIG.TIMEOUTS.REPORTS);
@@ -220,13 +222,20 @@ async function capturePdfScreenshot(page, runFolderPath, runTimestamp) {
 // ============================================
 // OUTPUT & REPORTING
 // ============================================
-function printSuccessSummary(dateFolderName, runFolderName, jsonFilename, pdfFilename) {
+function printSuccessSummary(
+  dateFolderName,
+  runFolderName,
+  jsonFilename,
+  pdfFilename
+) {
   printSeparator();
   console.log("🎉 All tasks completed successfully!");
   console.log(`📂 Output folder: ${dateFolderName}/${runFolderName}/`);
   console.log(`   📄 ${jsonFilename} (API data)`);
   console.log(`   📑 ${pdfFilename} (Screenshot)`);
-  console.log("\n✨ Data matched: Screenshot and API captured from same page load");
+  console.log(
+    "\n✨ Data matched: Screenshot and API captured from same page load"
+  );
 }
 
 // ============================================
@@ -248,7 +257,8 @@ async function main() {
     // Step 2: Setup folder structure
     const today = getTodayDate();
     console.log(`📅 Using date range: ${today} to ${today}`);
-    const { dateFolderName, runFolderName, runFolderPath } = createFolderStructure(today, runTimestamp);
+    const { dateFolderName, runFolderName, runFolderPath } =
+      createFolderStructure(today, runTimestamp);
 
     // Step 3: Navigate to reports page
     await navigateToReportsPage(page);
@@ -257,14 +267,26 @@ async function main() {
     const allSummaries = await fetchAllEndpoints(page, today);
 
     // Step 5: Save JSON data
-    const jsonFilename = saveJsonData(allSummaries, runFolderPath, runTimestamp);
+    const jsonFilename = saveJsonData(
+      allSummaries,
+      runFolderPath,
+      runTimestamp
+    );
 
     // Step 6: Capture PDF screenshot
-    const pdfFilename = await capturePdfScreenshot(page, runFolderPath, runTimestamp);
+    const pdfFilename = await capturePdfScreenshot(
+      page,
+      runFolderPath,
+      runTimestamp
+    );
 
     // Step 7: Print success summary
-    printSuccessSummary(dateFolderName, runFolderName, jsonFilename, pdfFilename);
-
+    printSuccessSummary(
+      dateFolderName,
+      runFolderName,
+      jsonFilename,
+      pdfFilename
+    );
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
     console.error("Stack trace:", error.stack);
