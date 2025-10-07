@@ -202,6 +202,10 @@ async function capturePdfScreenshot(page, runFolderPath, runTimestamp) {
   printSeparator();
   console.log("📸 Capturing PDF screenshot...");
 
+  // Force screen media type instead of print to preserve colors and icons
+  await page.emulateMedia({ media: "screen" });
+  console.log("🎨 Forcing screen media type for full-color PDF...");
+
   const pdfFilename = `summary-page-${runTimestamp}.pdf`;
   const pdfPath = path.join(runFolderPath, pdfFilename);
 
@@ -210,6 +214,7 @@ async function capturePdfScreenshot(page, runFolderPath, runTimestamp) {
     format: CONFIG.PDF_FORMAT,
     landscape: true,
     printBackground: true,
+    preferCSSPageSize: false,
     margin: {
       top: "10px",
       right: "10px",
@@ -218,7 +223,7 @@ async function capturePdfScreenshot(page, runFolderPath, runTimestamp) {
     },
   });
 
-  console.log(`✅ PDF saved: ${pdfFilename}`);
+  console.log(`✅ PDF saved with full colors and icons: ${pdfFilename}`);
 
   return pdfFilename;
 }
