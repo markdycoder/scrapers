@@ -3,22 +3,24 @@ const fs = require("fs");
 const path = require("path");
 
 // Function to save data to JSON
-async function saveToJSON(data, reportType, dateString) {
+async function saveToJSON(data, reportType, dateString, runTimestamp) {
   try {
-    // Create folder name based on date
-    const folderName = `summary-${dateString}`;
-    const folderPath = path.join(__dirname, folderName);
+    // Create folder structure: summary-YYYY-MM-DD/summary-timestamp/
+    const dateFolderName = `summary-${dateString}`;
+    const runFolderName = `summary-${runTimestamp}`;
+    const dateFolderPath = path.join(__dirname, dateFolderName);
+    const runFolderPath = path.join(dateFolderPath, runFolderName);
 
-    // Create directory if it doesn't exist
-    if (!fs.existsSync(folderPath)) {
-      fs.mkdirSync(folderPath, { recursive: true });
-      console.log(`📁 Created folder: ${folderName}`);
+    // Create directories if they don't exist
+    if (!fs.existsSync(runFolderPath)) {
+      fs.mkdirSync(runFolderPath, { recursive: true });
+      console.log(`📁 Created folder: ${dateFolderName}/${runFolderName}`);
     }
 
     // Create timestamp for filename
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const filename = `${reportType}-summary-${timestamp}.json`;
-    const filepath = path.join(folderPath, filename);
+    const filepath = path.join(runFolderPath, filename);
 
     console.log(`💾 Processing ${reportType} data for JSON export...`);
     console.log("📊 Data structure:", typeof data);
@@ -27,7 +29,9 @@ async function saveToJSON(data, reportType, dateString) {
     fs.writeFileSync(filepath, JSON.stringify(data, null, 2), "utf8");
 
     console.log(
-      `✅ Data saved to JSON: ${folderName}/${path.basename(filename)}`
+      `✅ Data saved to JSON: ${dateFolderName}/${runFolderName}/${path.basename(
+        filename
+      )}`
     );
     console.log(`📁 File location: ${filepath}`);
 
@@ -50,6 +54,10 @@ async function saveToJSON(data, reportType, dateString) {
     console.log("🚀 Launching browser...");
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
+
+    // Generate run timestamp at the start for folder naming
+    const runTimestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    console.log(`⏰ Run timestamp: ${runTimestamp}`);
 
     // Navigate to login page
     console.log("🔗 Navigating to login page...");
@@ -159,7 +167,7 @@ async function saveToJSON(data, reportType, dateString) {
 
       if (apiResponse.error) {
         console.log(`❌ ${endpoint.description} request failed:`, apiResponse);
-        await saveToJSON(apiResponse, endpoint.name, today);
+        await saveToJSON(apiResponse, endpoint.name, today, runTimestamp);
       } else {
         console.log(`✅ ${endpoint.description} request successful!`);
         if (apiResponse.rows) {
@@ -167,7 +175,7 @@ async function saveToJSON(data, reportType, dateString) {
         }
 
         // Save to JSON
-        await saveToJSON(apiResponse, endpoint.name, today);
+        await saveToJSON(apiResponse, endpoint.name, today, runTimestamp);
       }
 
       // Wait a bit between requests to avoid rate limiting
@@ -191,18 +199,20 @@ async function saveToJSON(data, reportType, dateString) {
     // Wait for page to fully load and render
     await page.waitForTimeout(5000);
 
-    // Create folder for the date if it doesn't exist
-    const folderName = `summary-${today}`;
-    const folderPath = path.join(__dirname, folderName);
+    // Create folder structure for the PDF: summary-YYYY-MM-DD/summary-timestamp/
+    const dateFolderName = `summary-${today}`;
+    const runFolderName = `summary-${runTimestamp}`;
+    const dateFolderPath = path.join(__dirname, dateFolderName);
+    const runFolderPath = path.join(dateFolderPath, runFolderName);
 
-    if (!fs.existsSync(folderPath)) {
-      fs.mkdirSync(folderPath, { recursive: true });
+    if (!fs.existsSync(runFolderPath)) {
+      fs.mkdirSync(runFolderPath, { recursive: true });
     }
 
     // Generate PDF filename
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const pdfFilename = `summary-page-${timestamp}.pdf`;
-    const pdfPath = path.join(folderPath, pdfFilename);
+    const pdfPath = path.join(runFolderPath, pdfFilename);
 
     // Save page as PDF with fullscreen dimensions
     await page.pdf({
@@ -218,7 +228,9 @@ async function saveToJSON(data, reportType, dateString) {
       },
     });
 
-    console.log(`✅ Screenshot saved as PDF: ${folderName}/${pdfFilename}`);
+    console.log(
+      `✅ Screenshot saved as PDF: ${dateFolderName}/${runFolderName}/${pdfFilename}`
+    );
     console.log(`📁 PDF location: ${pdfPath}`);
 
     console.log(`\n${"=".repeat(50)}`);
