@@ -2,52 +2,6 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-// Function to save data to JSON
-async function saveToJSON(data, reportType, dateString, runTimestamp) {
-  try {
-    // Create folder structure: summary-YYYY-MM-DD/summary-timestamp/
-    const dateFolderName = `summary-${dateString}`;
-    const runFolderName = `summary-${runTimestamp}`;
-    const dateFolderPath = path.join(__dirname, dateFolderName);
-    const runFolderPath = path.join(dateFolderPath, runFolderName);
-
-    // Create directories if they don't exist
-    if (!fs.existsSync(runFolderPath)) {
-      fs.mkdirSync(runFolderPath, { recursive: true });
-      console.log(`📁 Created folder: ${dateFolderName}/${runFolderName}`);
-    }
-
-    // Create timestamp for filename
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `${reportType}-summary-${timestamp}.json`;
-    const filepath = path.join(runFolderPath, filename);
-
-    console.log(`💾 Processing ${reportType} data for JSON export...`);
-    console.log("📊 Data structure:", typeof data);
-
-    // Write data as JSON with pretty formatting
-    fs.writeFileSync(filepath, JSON.stringify(data, null, 2), "utf8");
-
-    console.log(
-      `✅ Data saved to JSON: ${dateFolderName}/${runFolderName}/${path.basename(
-        filename
-      )}`
-    );
-    console.log(`📁 File location: ${filepath}`);
-
-    // Log some statistics
-    if (data && typeof data === "object") {
-      if (data.rows && Array.isArray(data.rows)) {
-        console.log(`📊 Records exported: ${data.rows.length}`);
-      } else if (Array.isArray(data)) {
-        console.log(`📊 Records exported: ${data.length}`);
-      }
-    }
-  } catch (error) {
-    console.error(`❌ Error saving ${reportType} to JSON:`, error);
-  }
-}
-
 (async () => {
   let browser;
   try {
@@ -89,20 +43,23 @@ async function saveToJSON(data, reportType, dateString, runTimestamp) {
     const endpoints = [
       {
         url: "https://pd888.vobaka.com/api/report/summary-transaction",
-        name: "transaction",
+        name: "transactionSummary",
         description: "Transaction Summary",
       },
       {
         url: "https://pd888.vobaka.com/api/report/summary-bonus",
-        name: "bonus",
+        name: "bonusSummary",
         description: "Bonus Summary",
       },
       {
         url: "https://pd888.vobaka.com/api/report/summary-winlose",
-        name: "winlose",
+        name: "winloseSummary",
         description: "Win/Loss Summary",
       },
     ];
+
+    // Object to store all API responses
+    const allSummaries = {};
 
     // Fetch data from all endpoints
     for (const endpoint of endpoints) {
@@ -167,15 +124,14 @@ async function saveToJSON(data, reportType, dateString, runTimestamp) {
 
       if (apiResponse.error) {
         console.log(`❌ ${endpoint.description} request failed:`, apiResponse);
-        await saveToJSON(apiResponse, endpoint.name, today, runTimestamp);
+        allSummaries[endpoint.name] = { error: true, ...apiResponse };
       } else {
         console.log(`✅ ${endpoint.description} request successful!`);
         if (apiResponse.rows) {
           console.log(`📋 Total rows: ${apiResponse.rows.length}`);
         }
-
-        // Save to JSON
-        await saveToJSON(apiResponse, endpoint.name, today, runTimestamp);
+        // Store the response in the combined object
+        allSummaries[endpoint.name] = apiResponse;
       }
 
       // Wait a bit between requests to avoid rate limiting
@@ -184,6 +140,35 @@ async function saveToJSON(data, reportType, dateString, runTimestamp) {
 
     console.log(`\n${"=".repeat(50)}`);
     console.log("🎉 All reports processed successfully!");
+
+    // Save all summaries to a single JSON file
+    console.log(`\n${"=".repeat(50)}`);
+    console.log("� Saving combined summary data...");
+
+    // Create folder structure: summary-YYYY-MM-DD/summary-timestamp/
+    const dateFolderName = `summary-${today}`;
+    const runFolderName = `summary-${runTimestamp}`;
+    const dateFolderPath = path.join(__dirname, dateFolderName);
+    const runFolderPath = path.join(dateFolderPath, runFolderName);
+
+    // Create directories if they don't exist
+    if (!fs.existsSync(runFolderPath)) {
+      fs.mkdirSync(runFolderPath, { recursive: true });
+      console.log(`� Created folder: ${dateFolderName}/${runFolderName}`);
+    }
+
+    // Create combined JSON filename
+    const jsonFilename = `summary-${runTimestamp}.json`;
+    const jsonPath = path.join(runFolderPath, jsonFilename);
+
+    // Write combined data as JSON with pretty formatting
+    fs.writeFileSync(jsonPath, JSON.stringify(allSummaries, null, 2), "utf8");
+
+    console.log(
+      `✅ Combined data saved to JSON: ${dateFolderName}/${runFolderName}/${jsonFilename}`
+    );
+    console.log(`📁 File location: ${jsonPath}`);
+    console.log(`📊 Summary keys: ${Object.keys(allSummaries).join(", ")}`);
 
     // Take screenshot and save as PDF
     console.log(`\n${"=".repeat(50)}`);
@@ -198,16 +183,6 @@ async function saveToJSON(data, reportType, dateString, runTimestamp) {
 
     // Wait for page to fully load and render
     await page.waitForTimeout(5000);
-
-    // Create folder structure for the PDF: summary-YYYY-MM-DD/summary-timestamp/
-    const dateFolderName = `summary-${today}`;
-    const runFolderName = `summary-${runTimestamp}`;
-    const dateFolderPath = path.join(__dirname, dateFolderName);
-    const runFolderPath = path.join(dateFolderPath, runFolderName);
-
-    if (!fs.existsSync(runFolderPath)) {
-      fs.mkdirSync(runFolderPath, { recursive: true });
-    }
 
     // Generate PDF filename
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -235,6 +210,9 @@ async function saveToJSON(data, reportType, dateString, runTimestamp) {
 
     console.log(`\n${"=".repeat(50)}`);
     console.log("🎉 All tasks completed successfully!");
+    console.log(`📂 Output folder: ${dateFolderName}/${runFolderName}/`);
+    console.log(`   - ${jsonFilename}`);
+    console.log(`   - ${pdfFilename}`);
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
   } finally {
