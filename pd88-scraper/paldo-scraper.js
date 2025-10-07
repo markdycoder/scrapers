@@ -77,14 +77,18 @@ async function performLogin(page) {
   await page.waitForTimeout(CONFIG.TIMEOUTS.PAGE_LOAD);
 
   console.log("🔐 Filling login credentials...");
-  await page.fill('input[name="username"]', process.env.USERNAME);
-  await page.fill('input[name="password"]', process.env.PASSWORD);
+  await page.fill('input[name="username"]', process.env.APP_USERNAME);
+  await page.fill('input[name="password"]', process.env.APP_PASSWORD);
 
   console.log("👆 Clicking login button...");
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(CONFIG.TIMEOUTS.LOGIN);
 
-  console.log("✅ Logged in successfully!");
+  // Wait for navigation after login
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "networkidle" }),
+    page.click('button[type="submit"]'),
+  ]);
+
+  console.log(`✅ Logged in successfully! Current URL: ${page.url()}`);
 }
 
 async function navigateToReportsPage(page) {
