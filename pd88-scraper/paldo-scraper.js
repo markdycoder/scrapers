@@ -298,4 +298,23 @@ async function main() {
 }
 
 // Execute main function
-main();
+if (require.main === module) {
+  main();
+}
+
+// Export functions for testing
+module.exports = {
+  generateTimestamp,
+  getTodayDate,
+  createFolderStructure,
+  performLogin,
+  navigateToReportsPage,
+  fetchEndpointData,
+  fetchAllEndpoints,
+  saveJsonData,
+  capturePdfScreenshot,
+  printSuccessSummary,
+  main,
+  CONFIG,
+  ENDPOINTS,
+};

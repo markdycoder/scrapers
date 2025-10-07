@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Comprehensive test suite with Jest
+- 47 tests covering all major functions
+- Test coverage reporting (67.28%)
+- 5 test suites:
+  - utils.test.js (utility functions)
+  - browser-actions.test.js (browser automation)
+  - api-fetching.test.js (API endpoints)
+  - file-operations.test.js (file I/O)
+  - config.test.js (configuration)
+- TESTING.md comprehensive testing documentation
+- Jest configuration file (jest.config.js)
+- Test scripts in package.json:
+  - `npm test` - Run all tests
+  - `npm run test:watch` - Watch mode
+  - `npm run test:coverage` - Coverage report
+- Coverage reports in gitignore
+
+### Changed
+
+- Exported functions from paldo-scraper.js for testing
+- Updated README.md with testing section
+- Updated CONTRIBUTING.md with testing requirements
+
 ## [2.0.0] - 2025-10-07
 
 ### Added
