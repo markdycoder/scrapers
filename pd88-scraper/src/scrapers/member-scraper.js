@@ -108,7 +108,7 @@ async function fetchMemberData(page, dateString) {
     username: "",
     vendor: "",
     product: "",
-    status: "", // Empty string, not "0"
+    status: "1", // "1" for active members
     date_from: dateString,
     date_to: dateString,
     limit: "50",
