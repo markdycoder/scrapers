@@ -13,6 +13,7 @@
 const cron = require("node-cron");
 const {
   scrapeSummaryReport,
+  scrapeMemberReport,
   scrapeOtherData,
   runAllScrapers,
 } = require("./src/index");
@@ -20,7 +21,8 @@ const {
 console.log("🕐 Scheduler started...");
 console.log("📅 Configured schedules:");
 console.log("   - Summary Scraper: Every day at 2:00 AM");
-console.log("   - Other Scraper: Every day at 3:00 AM");
+console.log("   - Member Scraper: Every day at 3:00 AM");
+console.log("   - Other Scraper: Every day at 4:00 AM");
 console.log("   - All Scrapers: Every Sunday at 1:00 AM");
 console.log("\n⏰ Press Ctrl+C to stop the scheduler\n");
 
@@ -45,8 +47,29 @@ cron.schedule("0 2 * * *", async () => {
   }
 });
 
-// Run other scraper every day at 3:00 AM
+// Run member scraper every day at 3:00 AM
 cron.schedule("0 3 * * *", async () => {
+  console.log("\n" + "=".repeat(60));
+  console.log("⏰ Scheduled job triggered: Member Scraper");
+  console.log("=".repeat(60));
+
+  try {
+    const result = await scrapeMemberReport();
+
+    if (result.success) {
+      console.log("✅ Member scraper completed successfully!");
+      console.log(`📂 Output: ${result.folder}`);
+    } else {
+      console.error("❌ Member scraper failed!");
+      console.error(`Error: ${result.error}`);
+    }
+  } catch (error) {
+    console.error("❌ Unexpected error:", error.message);
+  }
+});
+
+// Run other scraper every day at 4:00 AM
+cron.schedule("0 4 * * *", async () => {
   console.log("\n" + "=".repeat(60));
   console.log("⏰ Scheduled job triggered: Other Scraper");
   console.log("=".repeat(60));
@@ -78,6 +101,7 @@ cron.schedule("0 1 * * 0", async () => {
     console.log("\n📊 Weekly batch completed!");
     console.log(`⏱️  Duration: ${results.totalDuration}`);
     console.log(`Summary: ${results.summary.success ? "✅" : "❌"}`);
+    console.log(`Member: ${results.member.success ? "✅" : "❌"}`);
     console.log(`Other: ${results.other.success ? "✅" : "❌"}`);
   } catch (error) {
     console.error("❌ Unexpected error in weekly batch:", error.message);

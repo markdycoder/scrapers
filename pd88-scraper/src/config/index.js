@@ -76,7 +76,19 @@ const SUMMARY_ENDPOINTS = [
   },
 ];
 
+// API Endpoint for member scraper
+const MEMBER_ENDPOINT = {
+  url: "https://pd888.nigaxo.com/report/member/data",
+  name: "memberData",
+  description: "Member Report",
+};
+
+// Member scraper URL
+const MEMBER_URL = "https://pd888.nigaxo.com/report/member";
+
 module.exports = {
   CONFIG,
   SUMMARY_ENDPOINTS,
+  MEMBER_ENDPOINT,
+  MEMBER_URL,
 };

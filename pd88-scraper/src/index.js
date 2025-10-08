@@ -1,9 +1,10 @@
 const { scrapeSummaryReport } = require("./scrapers/summary-scraper");
+const { scrapeMemberReport } = require("./scrapers/member-scraper");
 const { scrapeOtherData } = require("./scrapers/other-scraper");
 
 /**
  * Run a specific scraper by name
- * @param {string} scraperName - Name of the scraper to run ("summary" or "other")
+ * @param {string} scraperName - Name of the scraper to run ("summary", "member", or "other")
  * @returns {Promise<Object>} Scraper result
  */
 async function runScraper(scraperName) {
@@ -16,6 +17,10 @@ async function runScraper(scraperName) {
   switch (scraperName.toLowerCase()) {
     case "summary":
       result = await scrapeSummaryReport();
+      break;
+
+    case "member":
+      result = await scrapeMemberReport();
       break;
 
     case "other":
@@ -51,6 +56,7 @@ async function runAllScrapers() {
 
   const results = {
     summary: null,
+    member: null,
     other: null,
     startTime: new Date().toISOString(),
     endTime: null,
@@ -60,15 +66,23 @@ async function runAllScrapers() {
   const startTime = Date.now();
 
   // Run summary scraper
-  console.log("\n📊 [1/2] Running Summary Scraper...");
+  console.log("\n📊 [1/3] Running Summary Scraper...");
   results.summary = await scrapeSummaryReport();
 
   // Wait a bit between scrapers to avoid rate limiting
   console.log("\n⏳ Waiting 3 seconds before next scraper...");
   await new Promise((resolve) => setTimeout(resolve, 3000));
 
+  // Run member scraper
+  console.log("\n📊 [2/3] Running Member Scraper...");
+  results.member = await scrapeMemberReport();
+
+  // Wait a bit between scrapers to avoid rate limiting
+  console.log("\n⏳ Waiting 3 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
   // Run other scraper
-  console.log("\n📊 [2/2] Running Other Scraper...");
+  console.log("\n📊 [3/3] Running Other Scraper...");
   results.other = await scrapeOtherData();
 
   const endTime = Date.now();
@@ -83,6 +97,9 @@ async function runAllScrapers() {
   console.log("\nResults:");
   console.log(
     `  Summary Scraper: ${results.summary.success ? "✅ Success" : "❌ Failed"}`
+  );
+  console.log(
+    `  Member Scraper:  ${results.member.success ? "✅ Success" : "❌ Failed"}`
   );
   console.log(
     `  Other Scraper:   ${results.other.success ? "✅ Success" : "❌ Failed"}`
@@ -102,6 +119,7 @@ async function main() {
   if (!scraperName) {
     console.log("Usage:");
     console.log("  node src/index.js summary     - Run summary scraper only");
+    console.log("  node src/index.js member      - Run member scraper only");
     console.log("  node src/index.js other       - Run other scraper only");
     console.log("  node src/index.js all         - Run all scrapers");
     process.exit(1);
@@ -124,5 +142,6 @@ module.exports = {
   runScraper,
   runAllScrapers,
   scrapeSummaryReport,
+  scrapeMemberReport,
   scrapeOtherData,
 };
