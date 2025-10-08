@@ -86,9 +86,21 @@ const MEMBER_ENDPOINT = {
 // Member scraper URL
 const MEMBER_URL = "https://pd888.nigaxo.com/report/member";
 
+// API Endpoint for betlist scraper
+const BETLIST_ENDPOINT = {
+  url: "https://pd888.nigaxo.com/report/betlist/data",
+  name: "betlistData",
+  description: "Betlist Report",
+};
+
+// Betlist scraper URL
+const BETLIST_URL = "https://pd888.nigaxo.com/report/betlist";
+
 module.exports = {
   CONFIG,
   SUMMARY_ENDPOINTS,
   MEMBER_ENDPOINT,
   MEMBER_URL,
+  BETLIST_ENDPOINT,
+  BETLIST_URL,
 };

@@ -1,5 +1,6 @@
 const { scrapeSummaryReport } = require("./scrapers/summary-scraper");
 const { scrapeMemberReport } = require("./scrapers/member-scraper");
+const { scrapeBetlistReport } = require("./scrapers/betlist-scraper");
 const { scrapeOtherData } = require("./scrapers/other-scraper");
 
 /**
@@ -23,9 +24,13 @@ async function runScraper(scraperName) {
       result = await scrapeMemberReport();
       break;
 
-    case "other":
-      result = await scrapeOtherData();
+    case "betlist":
+      result = await scrapeBetlistReport();
       break;
+
+    // case "other":
+    //   result = await scrapeOtherData();
+    //   break;
 
     default:
       console.error(`❌ Unknown scraper: ${scraperName}`);
@@ -57,6 +62,7 @@ async function runAllScrapers() {
   const results = {
     summary: null,
     member: null,
+    betlist: null,
     other: null,
     startTime: new Date().toISOString(),
     endTime: null,
@@ -66,7 +72,7 @@ async function runAllScrapers() {
   const startTime = Date.now();
 
   // Run summary scraper
-  console.log("\n📊 [1/3] Running Summary Scraper...");
+  console.log("\n📊 [1/4] Running Summary Scraper...");
   results.summary = await scrapeSummaryReport();
 
   // Wait a bit between scrapers to avoid rate limiting
@@ -74,15 +80,23 @@ async function runAllScrapers() {
   await new Promise((resolve) => setTimeout(resolve, 3000));
 
   // Run member scraper
-  console.log("\n📊 [2/3] Running Member Scraper...");
+  console.log("\n📊 [2/4] Running Member Scraper...");
   results.member = await scrapeMemberReport();
 
   // Wait a bit between scrapers to avoid rate limiting
   console.log("\n⏳ Waiting 3 seconds before next scraper...");
   await new Promise((resolve) => setTimeout(resolve, 3000));
 
+  // Run betlist scraper
+  console.log("\n📊 [3/4] Running Betlist Scraper...");
+  results.betlist = await scrapeBetlistReport();
+
+  // Wait a bit between scrapers to avoid rate limiting
+  console.log("\n⏳ Waiting 3 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
   // Run other scraper
-  console.log("\n📊 [3/3] Running Other Scraper...");
+  console.log("\n📊 [4/4] Running Other Scraper...");
   results.other = await scrapeOtherData();
 
   const endTime = Date.now();
@@ -100,6 +114,9 @@ async function runAllScrapers() {
   );
   console.log(
     `  Member Scraper:  ${results.member.success ? "✅ Success" : "❌ Failed"}`
+  );
+  console.log(
+    `  Betlist Scraper: ${results.betlist.success ? "✅ Success" : "❌ Failed"}`
   );
   console.log(
     `  Other Scraper:   ${results.other.success ? "✅ Success" : "❌ Failed"}`
@@ -120,6 +137,7 @@ async function main() {
     console.log("Usage:");
     console.log("  node src/index.js summary     - Run summary scraper only");
     console.log("  node src/index.js member      - Run member scraper only");
+    console.log("  node src/index.js betlist     - Run betlist scraper only");
     console.log("  node src/index.js other       - Run other scraper only");
     console.log("  node src/index.js all         - Run all scrapers");
     process.exit(1);
@@ -143,5 +161,6 @@ module.exports = {
   runAllScrapers,
   scrapeSummaryReport,
   scrapeMemberReport,
+  scrapeBetlistReport,
   scrapeOtherData,
 };

@@ -8,4 +8,6 @@
 .env.local
 /summary-*/
 /member-*/
+/other-*/
+/betlist-*/
 /coverage
