@@ -5,7 +5,13 @@
   "scripts": {
     "test": "jest",
     "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "scrape": "node src/index.js",
+    "scrape:summary": "node src/index.js summary",
+    "scrape:member": "node src/index.js member",
+    "scrape:other": "node src/index.js other",
+    "scrape:all": "node src/index.js all",
+    "legacy:scrape": "node paldo-scraper.js"
   },
   "keywords": [],
   "author": "",
@@ -14,6 +20,7 @@
   "dependencies": {
     "csv-writer": "^1.6.0",
     "dotenv": "^17.2.3",
+    "node-cron": "^4.2.1",
     "playwright": "^1.55.1"
   },
   "devDependencies": {
