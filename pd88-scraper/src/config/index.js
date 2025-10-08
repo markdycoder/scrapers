@@ -55,6 +55,16 @@ const CONFIG = {
     REPORTS: 5000,
     BETWEEN_REQUESTS: 1000,
   },
+
+  // Backblaze B2 Configuration
+  B2: {
+    ENABLED: process.env.B2_UPLOAD_ENABLED === "true",
+    APPLICATION_KEY_ID: process.env.B2_APPLICATION_KEY_ID,
+    APPLICATION_KEY: process.env.B2_APPLICATION_KEY,
+    BUCKET_ID: process.env.B2_BUCKET_ID,
+    BUCKET_NAME: process.env.B2_BUCKET_NAME,
+    FOLDER_PREFIX: process.env.B2_FOLDER_PREFIX || "paldo888-scraper/",
+  },
 };
 
 // API Endpoints for summary scraper

@@ -34,6 +34,7 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
 - **Scheduler Ready** - Built-in support for cron jobs and task scheduling
 - **Multiple Scrapers** - Easy to add new scrapers without touching existing code
 - **Comprehensive Tests** - 47 tests with 67% code coverage using Jest
+- **☁️ Cloud Backup** - Optional automatic upload to Backblaze B2 cloud storage (see [BACKBLAZE-B2-SETUP.md](BACKBLAZE-B2-SETUP.md))
 
 ## 🔧 Prerequisites
 

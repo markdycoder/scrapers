@@ -14,6 +14,7 @@ const {
   capturePdfScreenshot,
   printSuccessSummary,
 } = require("../utils/file");
+const { uploadFolderToB2 } = require("../utils/b2-upload");
 
 /**
  * Extract CSRF token from the page
@@ -259,10 +260,25 @@ async function scrapeBetlistReport() {
       pdfFilename
     );
 
+    // Step 8: Upload to B2 if enabled
+    let uploadResult = null;
+    if (CONFIG.B2.ENABLED) {
+      const b2Config = {
+        applicationKeyId: CONFIG.B2.APPLICATION_KEY_ID,
+        applicationKey: CONFIG.B2.APPLICATION_KEY,
+        bucketId: CONFIG.B2.BUCKET_ID,
+        bucketName: CONFIG.B2.BUCKET_NAME,
+      };
+
+      const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${dateFolderName}/${runFolderName}/`;
+      uploadResult = await uploadFolderToB2(b2Config, runFolderPath, b2Prefix);
+    }
+
     return {
       success: true,
       folder: `${dateFolderName}/${runFolderName}`,
       files: { json: jsonFilename, pdf: pdfFilename },
+      upload: uploadResult,
     };
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
