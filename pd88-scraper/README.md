@@ -25,12 +25,14 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
   - Bonus Summary
   - Win/Loss Summary
 - **Consolidated JSON Output** - All endpoint data saved in a single JSON file
-- **PDF Screenshot** - Captures full-page screenshot for visual verification
+- **PDF Screenshot** - Captures full-page screenshot with colors and icons
 - **Data Synchronization** - Ensures PDF and JSON data are from the same page load
 - **Timestamped Organization** - Organized by date with unique run timestamps
 - **Configurable** - All settings managed via environment variables
 - **Error Handling** - Comprehensive error logging with stack traces
-- **Clean Architecture** - Modular, maintainable, and testable code
+- **Modular Architecture** - Scalable structure for multiple scrapers
+- **Scheduler Ready** - Built-in support for cron jobs and task scheduling
+- **Multiple Scrapers** - Easy to add new scrapers without touching existing code
 - **Comprehensive Tests** - 47 tests with 67% code coverage using Jest
 
 ## 🔧 Prerequisites
@@ -83,12 +85,14 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
 
 | Variable       | Required | Default                                       | Description            |
 | -------------- | -------- | --------------------------------------------- | ---------------------- |
-| `USERNAME`     | ✅ Yes   | -                                             | Login username         |
-| `PASSWORD`     | ✅ Yes   | -                                             | Login password         |
+| `APP_USERNAME` | ✅ Yes   | -                                             | Login username         |
+| `APP_PASSWORD` | ✅ Yes   | -                                             | Login password         |
 | `API_KEY`      | ✅ Yes   | -                                             | API authentication key |
 | `LOGIN_URL`    | ❌ No    | `https://pd888.nigaxo.com/login`              | Login page URL         |
 | `REPORTS_URL`  | ❌ No    | `https://pd888.nigaxo.com/report/summary-new` | Reports page URL       |
 | `API_BASE_URL` | ❌ No    | `https://pd888.vobaka.com/api/report`         | API base URL           |
+
+**Note**: Use `APP_USERNAME` and `APP_PASSWORD` (not `USERNAME` and `PASSWORD`) to avoid conflicts with Windows system environment variables.
 
 ### Script Configuration
 
@@ -109,12 +113,46 @@ const CONFIG = {
 
 ## 🚀 Usage
 
-### Basic Usage
+### Quick Start
 
-Run the scraper:
+**Run summary scraper** (recommended):
 
 ```bash
-node paldo-scraper.js
+npm run scrape:summary
+```
+
+**Run all scrapers**:
+
+```bash
+npm run scrape:all
+```
+
+**Run legacy single-file scraper**:
+
+```bash
+npm run legacy:scrape
+```
+
+### Available Commands
+
+| Command                  | Description                   |
+| ------------------------ | ----------------------------- |
+| `npm run scrape:summary` | Run summary scraper only      |
+| `npm run scrape:other`   | Run other scraper only        |
+| `npm run scrape:all`     | Run all scrapers sequentially |
+| `npm run legacy:scrape`  | Run original paldo-scraper.js |
+
+### Direct Node.js Usage
+
+```bash
+# Run summary scraper
+node src/index.js summary
+
+# Run other scraper
+node src/index.js other
+
+# Run all scrapers
+node src/index.js all
 ```
 
 ### What Happens
@@ -124,7 +162,7 @@ node paldo-scraper.js
 3. ✅ Navigates to reports page
 4. ✅ Fetches data from all 3 API endpoints
 5. ✅ Saves combined data to JSON file
-6. ✅ Captures PDF screenshot
+6. ✅ Captures PDF screenshot with full colors and icons
 7. ✅ Prints success summary
 8. ✅ Closes browser
 
@@ -235,24 +273,123 @@ paldo-scraper.js  |  67.28  |   50.00  |  76.92  |  67.28
 
 **For detailed testing documentation**, see [TESTING.md](./TESTING.md).
 
+## 🏗️ Modular Architecture
+
+This project uses a **modular architecture** designed for scalability and easy addition of new scrapers.
+
+### Structure
+
+```
+src/
+├── config/
+│   └── index.js           # Centralized configuration
+├── utils/
+│   ├── browser.js         # Browser automation utilities
+│   └── file.js            # File operations utilities
+├── scrapers/
+│   ├── summary-scraper.js # Summary reports scraper
+│   └── other-scraper.js   # Template for additional scrapers
+└── index.js               # Main orchestrator/scheduler
+```
+
+### Benefits
+
+- ✅ **Scalable** - Easy to add new scrapers without modifying existing code
+- ✅ **Maintainable** - Clear separation of concerns
+- ✅ **Reusable** - Shared utilities and configuration
+- ✅ **Testable** - Each module can be tested independently
+- ✅ **Scheduler-Ready** - Built for cron jobs and task automation
+
+### Adding New Scrapers
+
+1. Copy `src/scrapers/other-scraper.js` as a template
+2. Customize configuration and data fetching logic
+3. Import in `src/index.js`
+4. Add npm script in `package.json`
+
+**For detailed architecture documentation**, see [MODULAR-ARCHITECTURE.md](./MODULAR-ARCHITECTURE.md).
+
+## ⏰ Scheduling & Cron Jobs
+
+The scraper is designed to run automatically on schedules using:
+
+- **node-cron** - Cross-platform Node.js scheduler
+- **Windows Task Scheduler** - GUI-based Windows scheduling
+- **Linux/macOS cron** - Traditional Unix cron jobs
+
+### Quick Setup
+
+**Using node-cron** (recommended):
+
+```bash
+npm install node-cron
+node scheduler.js
+```
+
+**Using Windows Task Scheduler**:
+
+```bash
+# Double-click to run:
+run-summary-scraper.bat
+```
+
+**Using npm scripts**:
+
+```bash
+# Run individual scraper
+npm run scrape:summary
+
+# Run all scrapers
+npm run scrape:all
+```
+
+### Import in Your Code
+
+```javascript
+const { scrapeSummaryReport, runAllScrapers } = require("./src/index");
+
+// Run summary scraper
+async function myJob() {
+  const result = await scrapeSummaryReport();
+  console.log("Result:", result);
+}
+```
+
+**For detailed scheduling setup**, see [CRON-SETUP.md](./CRON-SETUP.md).
+
 ## 📁 Project Structure
 
 ```
 paldo888-scraper/
+├── src/                      # Modular source code
+│   ├── config/
+│   │   └── index.js          # Centralized configuration
+│   ├── utils/
+│   │   ├── browser.js        # Browser utilities
+│   │   └── file.js           # File utilities
+│   ├── scrapers/
+│   │   ├── summary-scraper.js # Summary scraper
+│   │   └── other-scraper.js   # Other scraper template
+│   └── index.js              # Main orchestrator
 ├── __tests__/                # Test suite
 │   ├── utils.test.js
 │   ├── browser-actions.test.js
 │   ├── api-fetching.test.js
 │   ├── file-operations.test.js
 │   └── config.test.js
-├── paldo-scraper.js          # Main scraper script
+├── paldo-scraper.js          # Legacy single-file scraper
+├── scheduler.js              # Cron job scheduler
+├── run-summary-scraper.bat   # Windows batch file
+├── run-all-scrapers.bat      # Windows batch file
 ├── jest.config.js            # Jest configuration
 ├── package.json              # Project dependencies
 ├── package-lock.json         # Locked dependency versions
 ├── .env                      # Environment variables (ignored by git)
 ├── .env.example              # Environment variables template
 ├── .gitignore                # Git ignore rules
-├── README.md                 # Main documentation
+├── README.md                 # Main documentation (this file)
+├── MODULAR-ARCHITECTURE.md   # Architecture guide
+├── CRON-SETUP.md             # Scheduling guide
 ├── TESTING.md                # Testing guide
 ├── API.md                    # API reference
 ├── CONTRIBUTING.md           # Contribution guidelines

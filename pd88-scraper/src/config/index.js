@@ -1,0 +1,82 @@
+require("dotenv").config();
+
+/**
+ * Centralized configuration for all scrapers
+ */
+const CONFIG = {
+  // Login credentials
+  CREDENTIALS: {
+    USERNAME: process.env.APP_USERNAME,
+    PASSWORD: process.env.APP_PASSWORD,
+  },
+
+  // URLs
+  URLS: {
+    LOGIN: process.env.LOGIN_URL,
+    REPORTS: process.env.REPORTS_URL,
+    API_BASE: process.env.API_BASE_URL,
+  },
+
+  // API Configuration
+  API: {
+    KEY: process.env.API_KEY,
+    HEADERS: {
+      Accept: "application/json, text/javascript, */*; q=0.01",
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      Origin: "https://pd888.nigaxo.com",
+      Referer: "https://pd888.nigaxo.com/",
+    },
+  },
+
+  // Browser Configuration
+  BROWSER: {
+    HEADLESS: true,
+    VIEWPORT: { width: 1280, height: 670 },
+  },
+
+  // PDF Configuration
+  PDF: {
+    FORMAT: "A3",
+    LANDSCAPE: true,
+    PRINT_BACKGROUND: true,
+    PREFER_CSS_PAGE_SIZE: false,
+    MARGIN: {
+      top: "10px",
+      right: "10px",
+      bottom: "10px",
+      left: "10px",
+    },
+  },
+
+  // Timeouts (in milliseconds)
+  TIMEOUTS: {
+    PAGE_LOAD: 2000,
+    LOGIN: 5000,
+    REPORTS: 5000,
+    BETWEEN_REQUESTS: 1000,
+  },
+};
+
+// API Endpoints for summary scraper
+const SUMMARY_ENDPOINTS = [
+  {
+    url: `${CONFIG.URLS.API_BASE}/summary-transaction`,
+    name: "transactionSummary",
+    description: "Transaction Summary",
+  },
+  {
+    url: `${CONFIG.URLS.API_BASE}/summary-bonus`,
+    name: "bonusSummary",
+    description: "Bonus Summary",
+  },
+  {
+    url: `${CONFIG.URLS.API_BASE}/summary-winlose`,
+    name: "winloseSummary",
+    description: "Win/Loss Summary",
+  },
+];
+
+module.exports = {
+  CONFIG,
+  SUMMARY_ENDPOINTS,
+};

@@ -1,0 +1,128 @@
+const { scrapeSummaryReport } = require("./scrapers/summary-scraper");
+const { scrapeOtherData } = require("./scrapers/other-scraper");
+
+/**
+ * Run a specific scraper by name
+ * @param {string} scraperName - Name of the scraper to run ("summary" or "other")
+ * @returns {Promise<Object>} Scraper result
+ */
+async function runScraper(scraperName) {
+  console.log(`\n${"=".repeat(60)}`);
+  console.log(`🚀 Starting ${scraperName.toUpperCase()} scraper...`);
+  console.log(`${"=".repeat(60)}\n`);
+
+  let result;
+
+  switch (scraperName.toLowerCase()) {
+    case "summary":
+      result = await scrapeSummaryReport();
+      break;
+
+    case "other":
+      result = await scrapeOtherData();
+      break;
+
+    default:
+      console.error(`❌ Unknown scraper: ${scraperName}`);
+      return { success: false, error: `Unknown scraper: ${scraperName}` };
+  }
+
+  console.log(`\n${"=".repeat(60)}`);
+  if (result.success) {
+    console.log(
+      `✅ ${scraperName.toUpperCase()} scraper completed successfully!`
+    );
+  } else {
+    console.log(`❌ ${scraperName.toUpperCase()} scraper failed!`);
+  }
+  console.log(`${"=".repeat(60)}\n`);
+
+  return result;
+}
+
+/**
+ * Run all scrapers sequentially
+ * @returns {Promise<Object>} Results from all scrapers
+ */
+async function runAllScrapers() {
+  console.log("\n" + "=".repeat(60));
+  console.log("🚀 Starting ALL scrapers...");
+  console.log("=".repeat(60) + "\n");
+
+  const results = {
+    summary: null,
+    other: null,
+    startTime: new Date().toISOString(),
+    endTime: null,
+    totalDuration: null,
+  };
+
+  const startTime = Date.now();
+
+  // Run summary scraper
+  console.log("\n📊 [1/2] Running Summary Scraper...");
+  results.summary = await scrapeSummaryReport();
+
+  // Wait a bit between scrapers to avoid rate limiting
+  console.log("\n⏳ Waiting 3 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  // Run other scraper
+  console.log("\n📊 [2/2] Running Other Scraper...");
+  results.other = await scrapeOtherData();
+
+  const endTime = Date.now();
+  results.endTime = new Date().toISOString();
+  results.totalDuration = `${((endTime - startTime) / 1000).toFixed(2)}s`;
+
+  // Print overall summary
+  console.log("\n" + "=".repeat(60));
+  console.log("📊 ALL SCRAPERS COMPLETED");
+  console.log("=".repeat(60));
+  console.log(`⏱️  Total duration: ${results.totalDuration}`);
+  console.log("\nResults:");
+  console.log(
+    `  Summary Scraper: ${results.summary.success ? "✅ Success" : "❌ Failed"}`
+  );
+  console.log(
+    `  Other Scraper:   ${results.other.success ? "✅ Success" : "❌ Failed"}`
+  );
+  console.log("=".repeat(60) + "\n");
+
+  return results;
+}
+
+/**
+ * CLI entry point - runs when file is executed directly
+ */
+async function main() {
+  const args = process.argv.slice(2);
+  const scraperName = args[0];
+
+  if (!scraperName) {
+    console.log("Usage:");
+    console.log("  node src/index.js summary     - Run summary scraper only");
+    console.log("  node src/index.js other       - Run other scraper only");
+    console.log("  node src/index.js all         - Run all scrapers");
+    process.exit(1);
+  }
+
+  if (scraperName.toLowerCase() === "all") {
+    await runAllScrapers();
+  } else {
+    await runScraper(scraperName);
+  }
+}
+
+// Execute main function if run directly
+if (require.main === module) {
+  main();
+}
+
+// Export functions for use in cron jobs or other modules
+module.exports = {
+  runScraper,
+  runAllScrapers,
+  scrapeSummaryReport,
+  scrapeOtherData,
+};
