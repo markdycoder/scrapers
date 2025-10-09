@@ -15,6 +15,7 @@ const {
   printSuccessSummary,
 } = require("../utils/file");
 const { uploadFolderToB2 } = require("../utils/b2-upload");
+const { createTimer, logInfo, logError } = require("../utils/logger");
 
 /**
  * Extract CSRF token from the page
@@ -159,16 +160,25 @@ async function fetchMemberData(page, dateString) {
  * @returns {Promise<Object>} Result with success status and file paths
  */
 async function scrapeMemberReport() {
+  const mainTimer = createTimer("Member Report Scraper");
+  mainTimer.start();
+
   let browser;
   try {
+    const browserTimer = createTimer("Browser Launch");
+    browserTimer.start();
     browser = await launchBrowser();
     const page = await browser.newPage();
+    browserTimer.end();
 
     const runTimestamp = generateTimestamp();
     console.log(`⏰ Run timestamp: ${runTimestamp}`);
 
     // Step 1: Login
+    const loginTimer = createTimer("Login");
+    loginTimer.start();
     await performLogin(page);
+    loginTimer.end();
 
     // Step 2: Setup folder structure
     const today = getTodayDate();
@@ -179,7 +189,10 @@ async function scrapeMemberReport() {
     // Step 3: Navigate to member page
     printSeparator();
     console.log("🎯 Navigating to member report page");
+    const navTimer = createTimer("Page Navigation");
+    navTimer.start();
     await navigateToPage(page, MEMBER_URL);
+    navTimer.end();
 
     // Wait additional time for JavaScript to fully execute and set CSRF token
     console.log("⏳ Waiting for page JavaScript to fully load...");
@@ -233,15 +246,21 @@ async function scrapeMemberReport() {
     console.log("🎯 Objective: Match PDF with API data perfectly");
 
     // Step 4: Fetch member data
+    const apiTimer = createTimer("API Data Fetching");
+    apiTimer.start();
     const memberData = await fetchMemberData(page, today);
+    apiTimer.end();
 
     // Step 5: Save JSON data
     const jsonFilename = `member-${runTimestamp}.json`;
     saveJsonData(memberData, runFolderPath, jsonFilename);
 
     // Step 6: Capture PDF screenshot
+    const pdfTimer = createTimer("PDF Screenshot");
+    pdfTimer.start();
     const pdfFilename = `member-page-${runTimestamp}.pdf`;
     await capturePdfScreenshot(page, runFolderPath, pdfFilename);
+    pdfTimer.end();
 
     // Step 7: Print success summary
     printSuccessSummary(
@@ -255,6 +274,9 @@ async function scrapeMemberReport() {
     // Step 8: Upload to B2 if enabled
     let uploadResult = null;
     if (CONFIG.B2.ENABLED) {
+      const uploadTimer = createTimer("B2 Upload");
+      uploadTimer.start();
+
       const b2Config = {
         applicationKeyId: CONFIG.B2.APPLICATION_KEY_ID,
         applicationKey: CONFIG.B2.APPLICATION_KEY,
@@ -264,7 +286,10 @@ async function scrapeMemberReport() {
 
       const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${dateFolderName}/${runFolderName}/`;
       uploadResult = await uploadFolderToB2(b2Config, runFolderPath, b2Prefix);
+      uploadTimer.end();
     }
+
+    mainTimer.end();
 
     return {
       success: true,
@@ -275,6 +300,8 @@ async function scrapeMemberReport() {
   } catch (error) {
     console.error("❌ Error occurred:", error.message);
     console.error("Stack trace:", error.stack);
+    logError("Member scraper failed", error);
+    mainTimer.end();
     return { success: false, error: error.message };
   } finally {
     if (browser) {
