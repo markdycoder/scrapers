@@ -53,7 +53,7 @@ const CONFIG = {
     PAGE_LOAD: 2000,
     LOGIN: 5000,
     REPORTS: 5000,
-    BETWEEN_REQUESTS: 1000,
+    BETWEEN_REQUESTS: 3000,
   },
 
   // Backblaze B2 Configuration
