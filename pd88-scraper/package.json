@@ -12,7 +12,9 @@
     "scrape:betlist": "node src/index.js betlist",
     "scrape:other": "node src/index.js other",
     "scrape:all": "node src/index.js all",
-    "legacy:scrape": "node paldo-scraper.js"
+    "legacy:scrape": "node paldo-scraper.js",
+    "db:migrate": "node run-migrations.js",
+    "db:test": "node -e \"require('./src/config/database').testConnection().then(() => process.exit(0)).catch(() => process.exit(1))\""
   },
   "keywords": [],
   "author": "",
@@ -23,6 +25,7 @@
     "csv-writer": "^1.6.0",
     "dotenv": "^17.2.3",
     "node-cron": "^4.2.1",
+    "pg": "^8.16.3",
     "playwright": "^1.55.1"
   },
   "devDependencies": {

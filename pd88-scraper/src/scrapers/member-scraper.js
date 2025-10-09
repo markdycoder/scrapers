@@ -16,6 +16,12 @@ const {
 } = require("../utils/file");
 const { uploadFolderToB2 } = require("../utils/b2-upload");
 const { createTimer, logInfo, logError } = require("../utils/logger");
+const {
+  insertScrapeRun,
+  updateScrapeRunStatus,
+  insertMembers,
+} = require("../utils/db-operations");
+const { testConnection } = require("../config/database");
 
 /**
  * Extract CSRF token from the page
@@ -164,7 +170,20 @@ async function scrapeMemberReport() {
   mainTimer.start();
 
   let browser;
+  let runId;
+  const today = getTodayDate();
+
   try {
+    // Test database connection
+    printSeparator();
+    console.log("🗄️  Testing database connection...");
+    const dbConnected = await testConnection();
+    if (!dbConnected) {
+      console.log(
+        "⚠️  Warning: Database connection failed. Will continue without DB save."
+      );
+    }
+
     const browserTimer = createTimer("Browser Launch");
     browserTimer.start();
     browser = await launchBrowser();
@@ -172,7 +191,19 @@ async function scrapeMemberReport() {
     browserTimer.end();
 
     const runTimestamp = generateTimestamp();
+    runId = runTimestamp;
     console.log(`⏰ Run timestamp: ${runTimestamp}`);
+
+    // Insert initial scrape run record
+    if (dbConnected) {
+      await insertScrapeRun({
+        runId: runTimestamp,
+        scrapeType: "member",
+        scrapeDate: today,
+        status: "pending",
+        startedAt: new Date().toISOString(),
+      });
+    }
 
     // Step 1: Login
     const loginTimer = createTimer("Login");
@@ -181,7 +212,6 @@ async function scrapeMemberReport() {
     loginTimer.end();
 
     // Step 2: Setup folder structure
-    const today = getTodayDate();
     console.log(`📅 Using date range: ${today} to ${today}`);
     const { dateFolderName, runFolderName, runFolderPath } =
       createFolderStructure("member", today, runTimestamp);
@@ -262,7 +292,33 @@ async function scrapeMemberReport() {
     await capturePdfScreenshot(page, runFolderPath, pdfFilename);
     pdfTimer.end();
 
-    // Step 7: Print success summary
+    // Step 7: Save data to database
+    if (dbConnected) {
+      const dbTimer = createTimer("Database Save");
+      dbTimer.start();
+      printSeparator();
+      console.log("💾 Saving data to database...");
+
+      try {
+        if (memberData && memberData.rows) {
+          const memberCount = await insertMembers(
+            runTimestamp,
+            today,
+            memberData.rows
+          );
+          console.log(`   ✅ Saved ${memberCount} member records`);
+        }
+
+        dbTimer.end();
+      } catch (dbError) {
+        logError("Database save failed", dbError);
+        console.log(
+          "   ⚠️  Warning: Database save failed, but files were saved locally"
+        );
+      }
+    }
+
+    // Step 8: Print success summary
     printSuccessSummary(
       "Member",
       dateFolderName,
@@ -271,7 +327,7 @@ async function scrapeMemberReport() {
       pdfFilename
     );
 
-    // Step 8: Upload to B2 if enabled
+    // Step 9: Upload to B2 if enabled
     let uploadResult = null;
     if (CONFIG.B2.ENABLED) {
       const uploadTimer = createTimer("B2 Upload");
@@ -289,6 +345,27 @@ async function scrapeMemberReport() {
       uploadTimer.end();
     }
 
+    // Step 10: Update scrape run status to success
+    if (dbConnected) {
+      await updateScrapeRunStatus(runTimestamp, "success");
+      const duration = mainTimer.getDuration();
+      await insertScrapeRun({
+        runId: runTimestamp,
+        scrapeType: "member",
+        scrapeDate: today,
+        status: "success",
+        jsonFilename,
+        pdfFilename,
+        folderPath: runFolderPath,
+        b2Uploaded: uploadResult?.success || false,
+        b2Prefix: uploadResult?.success
+          ? `${CONFIG.B2.FOLDER_PREFIX}${dateFolderName}/${runFolderName}/`
+          : null,
+        startedAt: new Date(Date.now() - duration).toISOString(),
+        completedAt: new Date().toISOString(),
+      });
+    }
+
     mainTimer.end();
 
     return {
@@ -301,6 +378,16 @@ async function scrapeMemberReport() {
     console.error("❌ Error occurred:", error.message);
     console.error("Stack trace:", error.stack);
     logError("Member scraper failed", error);
+
+    // Update scrape run status to failed
+    if (runId) {
+      try {
+        await updateScrapeRunStatus(runId, "failed", error.message);
+      } catch (dbError) {
+        logError("Failed to update scrape run status", dbError);
+      }
+    }
+
     mainTimer.end();
     return { success: false, error: error.message };
   } finally {
