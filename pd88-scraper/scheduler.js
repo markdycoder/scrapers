@@ -14,98 +14,83 @@ const cron = require("node-cron");
 const {
   scrapeSummaryReport,
   scrapeMemberReport,
-  scrapeOtherData,
-  runAllScrapers,
+  scrapeBetlistReport,
 } = require("./src/index");
 
 console.log("🕐 Scheduler started...");
-console.log("📅 Configured schedules:");
-console.log("   - Summary Scraper: Every day at 2:00 AM");
-console.log("   - Member Scraper: Every day at 3:00 AM");
-console.log("   - Other Scraper: Every day at 4:00 AM");
-console.log("   - All Scrapers: Every Sunday at 1:00 AM");
+console.log("📅 Configured schedule:");
+console.log("   - All scrapers run sequentially every 5 minutes");
+console.log("   - Order: Summary → Member → Betlist");
 console.log("\n⏰ Press Ctrl+C to stop the scheduler\n");
 
-// Run summary scraper every day at 2:00 AM
-cron.schedule("0 2 * * *", async () => {
+// Run all scrapers sequentially every 5 minutes
+cron.schedule("*/5 * * * *", async () => {
   console.log("\n" + "=".repeat(60));
-  console.log("⏰ Scheduled job triggered: Summary Scraper");
+  console.log("⏰ Scheduled job triggered: Running all scrapers sequentially");
   console.log("=".repeat(60));
 
-  try {
-    const result = await scrapeSummaryReport();
+  const startTime = Date.now();
 
-    if (result.success) {
+  // 1. Run summary scraper
+  console.log("\n📊 [1/3] Running Summary Scraper...");
+  try {
+    const summaryResult = await scrapeSummaryReport();
+    if (summaryResult.success) {
       console.log("✅ Summary scraper completed successfully!");
-      console.log(`📂 Output: ${result.folder}`);
+      console.log(`📂 Output: ${summaryResult.folder}`);
     } else {
       console.error("❌ Summary scraper failed!");
-      console.error(`Error: ${result.error}`);
+      console.error(`Error: ${summaryResult.error}`);
     }
   } catch (error) {
-    console.error("❌ Unexpected error:", error.message);
+    console.error("❌ Unexpected error in Summary scraper:", error.message);
   }
-});
 
-// Run member scraper every day at 3:00 AM
-cron.schedule("0 3 * * *", async () => {
-  console.log("\n" + "=".repeat(60));
-  console.log("⏰ Scheduled job triggered: Member Scraper");
-  console.log("=".repeat(60));
+  // Wait between scrapers to avoid rate limiting
+  console.log("\n⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
 
+  // 2. Run member scraper
+  console.log("\n📊 [2/3] Running Member Scraper...");
   try {
-    const result = await scrapeMemberReport();
-
-    if (result.success) {
+    const memberResult = await scrapeMemberReport();
+    if (memberResult.success) {
       console.log("✅ Member scraper completed successfully!");
-      console.log(`📂 Output: ${result.folder}`);
+      console.log(`📂 Output: ${memberResult.folder}`);
     } else {
       console.error("❌ Member scraper failed!");
-      console.error(`Error: ${result.error}`);
+      console.error(`Error: ${memberResult.error}`);
     }
   } catch (error) {
-    console.error("❌ Unexpected error:", error.message);
+    console.error("❌ Unexpected error in Member scraper:", error.message);
   }
-});
 
-// Run other scraper every day at 4:00 AM
-cron.schedule("0 4 * * *", async () => {
-  console.log("\n" + "=".repeat(60));
-  console.log("⏰ Scheduled job triggered: Other Scraper");
-  console.log("=".repeat(60));
+  // Wait between scrapers to avoid rate limiting
+  console.log("\n⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
 
+  // 3. Run betlist scraper
+  console.log("\n📊 [3/3] Running Betlist Scraper...");
   try {
-    const result = await scrapeOtherData();
-
-    if (result.success) {
-      console.log("✅ Other scraper completed successfully!");
-      console.log(`📂 Output: ${result.folder}`);
+    const betlistResult = await scrapeBetlistReport();
+    if (betlistResult.success) {
+      console.log("✅ Betlist scraper completed successfully!");
+      console.log(`📂 Output: ${betlistResult.folder}`);
     } else {
-      console.error("❌ Other scraper failed!");
-      console.error(`Error: ${result.error}`);
+      console.error("❌ Betlist scraper failed!");
+      console.error(`Error: ${betlistResult.error}`);
     }
   } catch (error) {
-    console.error("❌ Unexpected error:", error.message);
+    console.error("❌ Unexpected error in Betlist scraper:", error.message);
   }
-});
 
-// Run all scrapers every Sunday at 1:00 AM (weekly batch)
-cron.schedule("0 1 * * 0", async () => {
+  const endTime = Date.now();
+  const totalDuration = ((endTime - startTime) / 1000).toFixed(2);
+
   console.log("\n" + "=".repeat(60));
-  console.log("⏰ Scheduled job triggered: All Scrapers (Weekly Batch)");
-  console.log("=".repeat(60));
-
-  try {
-    const results = await runAllScrapers();
-
-    console.log("\n📊 Weekly batch completed!");
-    console.log(`⏱️  Duration: ${results.totalDuration}`);
-    console.log(`Summary: ${results.summary.success ? "✅" : "❌"}`);
-    console.log(`Member: ${results.member.success ? "✅" : "❌"}`);
-    console.log(`Other: ${results.other.success ? "✅" : "❌"}`);
-  } catch (error) {
-    console.error("❌ Unexpected error in weekly batch:", error.message);
-  }
+  console.log("📊 All scrapers completed!");
+  console.log(`⏱️  Total duration: ${totalDuration}s`);
+  console.log("=".repeat(60) + "\n");
 });
 
 /**

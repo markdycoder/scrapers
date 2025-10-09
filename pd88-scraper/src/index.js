@@ -76,24 +76,24 @@ async function runAllScrapers() {
   results.summary = await scrapeSummaryReport();
 
   // Wait a bit between scrapers to avoid rate limiting
-  console.log("\n⏳ Waiting 3 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+  console.log("\n⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
 
   // Run member scraper
   console.log("\n📊 [2/4] Running Member Scraper...");
   results.member = await scrapeMemberReport();
 
   // Wait a bit between scrapers to avoid rate limiting
-  console.log("\n⏳ Waiting 3 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+  console.log("\n⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
 
   // Run betlist scraper
   console.log("\n📊 [3/4] Running Betlist Scraper...");
   results.betlist = await scrapeBetlistReport();
 
   // Wait a bit between scrapers to avoid rate limiting
-  console.log("\n⏳ Waiting 3 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+  console.log("\n⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
 
   // Run other scraper
   console.log("\n📊 [4/4] Running Other Scraper...");
