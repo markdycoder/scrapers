@@ -204,6 +204,7 @@ async function scrapeMemberReport() {
         runId: runTimestamp,
         scrapeType: "member",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "pending",
         startedAt: new Date().toISOString(),
       });
@@ -361,6 +362,7 @@ async function scrapeMemberReport() {
         runId: runTimestamp,
         scrapeType: "member",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "success",
         jsonFilename,
         pdfFilename,
