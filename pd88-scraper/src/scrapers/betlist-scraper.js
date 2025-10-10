@@ -8,6 +8,7 @@ const {
 const {
   generateTimestamp,
   getTodayDate,
+  get5MinuteInterval,
   printSeparator,
   createFolderStructure,
   saveJsonData,
@@ -194,8 +195,10 @@ async function scrapeBetlistReport() {
     browserTimer.end();
 
     const runTimestamp = generateTimestamp();
+    const interval = get5MinuteInterval();
     runId = runTimestamp;
     console.log(`⏰ Run timestamp: ${runTimestamp}`);
+    console.log(`📊 5-minute interval: ${interval} of 288`);
 
     // Insert initial scrape run record
     if (dbConnected) {
@@ -220,7 +223,7 @@ async function scrapeBetlistReport() {
     console.log(`📅 Using datetime range: ${dateTimeFrom} to ${dateTimeTo}`);
 
     const { dateFolderName, runFolderName, runFolderPath } =
-      createFolderStructure("betlist", today, runTimestamp);
+      createFolderStructure("betlist", today, runTimestamp, interval);
 
     // Step 3: Navigate to betlist page
     printSeparator();
@@ -291,13 +294,13 @@ async function scrapeBetlistReport() {
     apiTimer.end();
 
     // Step 5: Save JSON data
-    const jsonFilename = `betlist-${runTimestamp}.json`;
+    const jsonFilename = `betlist-${today}-${runTimestamp}_${interval}.json`;
     saveJsonData(betlistData, runFolderPath, jsonFilename);
 
     // Step 6: Capture PDF screenshot
     const pdfTimer = createTimer("PDF Screenshot");
     pdfTimer.start();
-    const pdfFilename = `betlist-page-${runTimestamp}.pdf`;
+    const pdfFilename = `betlist-${today}-${runTimestamp}_${interval}.pdf`;
     await capturePdfScreenshot(page, runFolderPath, pdfFilename);
     pdfTimer.end();
 

@@ -19,6 +19,26 @@ function getTodayDate() {
 }
 
 /**
+ * Calculate the 5-minute interval number of the day (1-288)
+ * @param {Date} date - Optional date object, defaults to now
+ * @returns {string} Interval number padded to 3 digits (e.g., "001", "002", "288")
+ */
+function get5MinuteInterval(date = new Date()) {
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+
+  // Calculate total minutes from start of day
+  const totalMinutes = hours * 60 + minutes;
+
+  // Calculate which 5-minute interval (1-288)
+  // 0-4 minutes = interval 1, 5-9 = interval 2, etc.
+  const interval = Math.floor(totalMinutes / 5) + 1;
+
+  // Pad to 3 digits
+  return interval.toString().padStart(3, "0");
+}
+
+/**
  * Print a separator line for console output
  */
 function printSeparator() {
@@ -30,11 +50,12 @@ function printSeparator() {
  * @param {string} scraperName - Name of the scraper (e.g., "summary", "other")
  * @param {string} today - Today's date
  * @param {string} runTimestamp - Run timestamp
- * @returns {Object} Folder paths
+ * @param {string} interval - 5-minute interval number (e.g., "001", "288")
+ * @returns {Object} Folder paths and names
  */
-function createFolderStructure(scraperName, today, runTimestamp) {
+function createFolderStructure(scraperName, today, runTimestamp, interval) {
   const dateFolderName = `${scraperName}-${today}`;
-  const runFolderName = `${scraperName}-${runTimestamp}`;
+  const runFolderName = `${scraperName}-${today}-${runTimestamp}_${interval}`;
   const dateFolderPath = path.join(__dirname, "..", "..", dateFolderName);
   const runFolderPath = path.join(dateFolderPath, runFolderName);
 
@@ -139,6 +160,7 @@ function generateB2FolderPath(dateString, scraperType) {
 module.exports = {
   generateTimestamp,
   getTodayDate,
+  get5MinuteInterval,
   printSeparator,
   createFolderStructure,
   saveJsonData,
