@@ -27,19 +27,50 @@ const {
   cleanupOldLogs,
 } = require("./src/utils/logger");
 
+/**
+ * Calculate the next 5-minute mark from current time
+ * @returns {string} Next run time in HH:MM format
+ */
+function getNextRunTime() {
+  const now = new Date();
+  const minutes = now.getMinutes();
+  const hours = now.getHours();
+
+  // Find next 5-minute mark
+  const nextMinute = Math.ceil(minutes / 5) * 5;
+
+  let nextHour = hours;
+  let adjustedMinute = nextMinute;
+
+  // If next minute is 60, move to next hour
+  if (nextMinute === 60) {
+    adjustedMinute = 0;
+    nextHour = (hours + 1) % 24;
+  }
+
+  // Format as HH:MM
+  const hourStr = nextHour.toString().padStart(2, "0");
+  const minStr = adjustedMinute.toString().padStart(2, "0");
+
+  return `${hourStr}:${minStr}`;
+}
+
 logSeparator("🕐 Scheduler Started");
 logInfo("📅 Configured schedule:");
-logInfo("   - All scrapers run sequentially every 5 minutes");
+logInfo(
+  "   - All scrapers run sequentially at 5-minute marks (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)"
+);
 logInfo("   - Order: Summary → Member → Betlist");
 logInfo(`📝 Log file: ${getLogFilePath()}`);
-logInfo("\n⏰ Press Ctrl+C to stop the scheduler");
+logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
+logInfo("\n⌨️  Press Ctrl+C to stop the scheduler");
 logSeparator();
 
 // Clean up old logs on startup (keep last 30 days)
 cleanupOldLogs(30);
 
-// Run all scrapers sequentially every 5 minutes
-cron.schedule("*/5 * * * *", async () => {
+// Run all scrapers sequentially at exact 5-minute intervals (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)
+cron.schedule("0,5,10,15,20,25,30,35,40,45,50,55 * * * *", async () => {
   logSeparator("⏰ Scheduled Job Triggered: All Scrapers");
 
   const batchTimer = createTimer("Complete Batch");
@@ -103,32 +134,6 @@ cron.schedule("*/5 * * * *", async () => {
       batchDuration
     )}`
   );
+  logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
   logSeparator();
 });
-
-/**
- * Cron Schedule Format:
- *
- * ┌────────────── second (optional, 0-59)
- * │ ┌──────────── minute (0-59)
- * │ │ ┌────────── hour (0-23)
- * │ │ │ ┌──────── day of month (1-31)
- * │ │ │ │ ┌────── month (1-12)
- * │ │ │ │ │ ┌──── day of week (0-7, 0 or 7 = Sunday)
- * │ │ │ │ │ │
- * * * * * * *
- *
- * Examples:
- * - 0 2 * * *        Every day at 2:00 AM
- * - 30 14 * * 1      Every Monday at 2:30 PM
- * - 0 0 1 * *        First day of every month at midnight
- * - 0 (star-slash)6 * * *      Every 6 hours
- * - 0 9-17 * * 1-5   Every hour from 9 AM to 5 PM, Monday to Friday
- */
-
-// Optional: Run a test scraper on startup (comment out if not needed)
-// (async () => {
-//   console.log('\n🧪 Running test scraper on startup...\n');
-//   const result = await scrapeSummaryReport();
-//   console.log('\n✅ Test scraper completed:', result.success ? 'Success' : 'Failed');
-// })();
