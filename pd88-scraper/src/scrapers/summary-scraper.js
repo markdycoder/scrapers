@@ -13,6 +13,7 @@ const {
   saveJsonData,
   capturePdfScreenshot,
   printSuccessSummary,
+  generateB2FolderPath,
 } = require("../utils/file");
 const { uploadFolderToB2 } = require("../utils/b2-upload");
 const { createTimer, logInfo, logError } = require("../utils/logger");
@@ -221,7 +222,11 @@ async function scrapeSummaryReport() {
         bucketName: CONFIG.B2.BUCKET_NAME,
       };
 
-      const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${dateFolderName}/${runFolderName}/`;
+      // Generate new B2 folder path: YYYY-MM/YYYY-MM-DD/5mins/summary/
+      const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${generateB2FolderPath(
+        today,
+        "summary"
+      )}`;
       uploadResult = await uploadFolderToB2(b2Config, runFolderPath, b2Prefix);
       uploadTimer.end();
     }
@@ -241,7 +246,10 @@ async function scrapeSummaryReport() {
         folderPath: runFolderPath,
         b2Uploaded: uploadResult?.success || false,
         b2Prefix: uploadResult?.success
-          ? `${CONFIG.B2.FOLDER_PREFIX}${dateFolderName}/${runFolderName}/`
+          ? `${CONFIG.B2.FOLDER_PREFIX}${generateB2FolderPath(
+              today,
+              "summary"
+            )}`
           : null,
         startedAt: new Date(Date.now() - duration).toISOString(),
         completedAt: new Date().toISOString(),
