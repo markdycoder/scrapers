@@ -8,6 +8,7 @@ const {
 const {
   generateTimestamp,
   getTodayDate,
+  get5MinuteInterval,
   printSeparator,
   createFolderStructure,
   saveJsonData,
@@ -98,8 +99,10 @@ async function scrapeSummaryReport() {
     browserTimer.end();
 
     const runTimestamp = generateTimestamp();
+    const interval = get5MinuteInterval();
     runId = runTimestamp;
     console.log(`⏰ Run timestamp: ${runTimestamp}`);
+    console.log(`📊 5-minute interval: ${interval} of 288`);
 
     // Insert initial scrape run record
     if (dbConnected) {
@@ -121,7 +124,7 @@ async function scrapeSummaryReport() {
     // Step 2: Setup folder structure
     console.log(`📅 Using date range: ${today} to ${today}`);
     const { dateFolderName, runFolderName, runFolderPath } =
-      createFolderStructure("summary", today, runTimestamp);
+      createFolderStructure("summary", today, runTimestamp, interval);
 
     // Step 3: Navigate to reports page
     printSeparator();
@@ -142,13 +145,13 @@ async function scrapeSummaryReport() {
     apiTimer.end();
 
     // Step 5: Save JSON data
-    const jsonFilename = `summary-${runTimestamp}.json`;
+    const jsonFilename = `summary-${today}-${runTimestamp}_${interval}.json`;
     saveJsonData(allSummaries, runFolderPath, jsonFilename);
 
     // Step 6: Capture PDF screenshot
     const pdfTimer = createTimer("PDF Screenshot");
     pdfTimer.start();
-    const pdfFilename = `summary-page-${runTimestamp}.pdf`;
+    const pdfFilename = `summary-${today}-${runTimestamp}_${interval}.pdf`;
     await capturePdfScreenshot(page, runFolderPath, pdfFilename);
     pdfTimer.end();
 
