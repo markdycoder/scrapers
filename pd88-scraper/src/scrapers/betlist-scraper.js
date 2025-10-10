@@ -206,6 +206,7 @@ async function scrapeBetlistReport() {
         runId: runTimestamp,
         scrapeType: "betlist",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "pending",
         startedAt: new Date().toISOString(),
       });
@@ -369,6 +370,7 @@ async function scrapeBetlistReport() {
         runId: runTimestamp,
         scrapeType: "betlist",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "success",
         jsonFilename,
         pdfFilename,

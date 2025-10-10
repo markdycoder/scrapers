@@ -17,6 +17,8 @@ const migrationFiles = [
   "004_create_summary_winlose.sql",
   "005_create_members.sql",
   "006_create_betlist.sql",
+  "007_add_scrape_5m_number.sql",
+  "008_remove_scrape_5m_from_children.sql",
 ];
 
 /**

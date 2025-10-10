@@ -110,6 +110,7 @@ async function scrapeSummaryReport() {
         runId: runTimestamp,
         scrapeType: "summary",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "pending",
         startedAt: new Date().toISOString(),
       });
@@ -242,6 +243,7 @@ async function scrapeSummaryReport() {
         runId: runTimestamp,
         scrapeType: "summary",
         scrapeDate: today,
+        scrape5mNumber: parseInt(interval),
         status: "success",
 
         jsonFilename,
