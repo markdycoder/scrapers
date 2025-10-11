@@ -175,6 +175,7 @@ Migrations in `migrations/` run sequentially via `run-migrations.js`:
 - Recent: Migration 007 added `scrape_5m_number`, Migration 008 normalized it to parent table only
 - Migration 009 added `credit_statements` table (21 columns with member extraction)
 - Migration 010 added 'credit-statement' to scrape_type constraint (CRITICAL for credit statement scraper)
+- Migration 011 added composite UNIQUE constraint on betlist (bet_datetime, reference_number, member_username) for duplicate prevention
 
 ## Cloud Backup (Optional)
 
@@ -204,6 +205,7 @@ Backblaze B2 integration via `src/utils/b2-upload.js`:
 4. **PDF Capture**: Must be captured from SAME page load as API data for synchronization
 5. **Windows Path Handling**: Use `path.join()` for cross-platform compatibility
 6. **Environment Variables**: Never commit `.env` file (use `.env.example` template)
+7. **Betlist Duplicate Prevention**: Uses composite UNIQUE constraint on `(bet_datetime, reference_number, member_username)` because `reference_number` can be "0" for multiple bets due to source system bug. All inserts use `ON CONFLICT DO NOTHING` pattern.
 
 ## Common Tasks
 
