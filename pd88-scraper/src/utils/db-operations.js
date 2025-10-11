@@ -385,7 +385,7 @@ async function insertMembers(runId, scrapeDate, rows) {
  */
 async function insertBetlist(runId, scrapeDate, rows) {
   if (!rows || rows.length === 0) {
-    return 0;
+    return { inserted: 0, skipped: 0 };
   }
 
   const client = await getClient();
@@ -393,7 +393,9 @@ async function insertBetlist(runId, scrapeDate, rows) {
   try {
     await client.query("BEGIN");
 
-    let count = 0;
+    let insertedCount = 0;
+    let skippedCount = 0;
+
     for (const row of rows) {
       // Parse member info from HTML link
       const memberData = parseMemberLink(row.member);
@@ -415,6 +417,8 @@ async function insertBetlist(runId, scrapeDate, rows) {
           bet_datetime, game_name, detail_text, detail_url,
           result, stake, winloss, valid_amount, pshare, pwin
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        ON CONFLICT (bet_datetime, reference_number, member_username) DO NOTHING
+        RETURNING id
       `;
 
       const values = [
@@ -434,18 +438,28 @@ async function insertBetlist(runId, scrapeDate, rows) {
         result,
         parseDecimal(row.stake),
         parseDecimal(row.winloss),
-        parseDecimal(row.valid_amount),
+        parseDecimal(row.valid), // Fixed: API returns "valid" not "valid_amount"
         parseDecimal(row.pshare),
         parseDecimal(row.pwin),
       ];
 
-      await client.query(sql, values);
-      count++;
+      const insertResult = await client.query(sql, values);
+
+      // Check if row was inserted (RETURNING will be empty if skipped due to conflict)
+      if (insertResult.rowCount > 0) {
+        insertedCount++;
+      } else {
+        skippedCount++;
+      }
     }
 
     await client.query("COMMIT");
-    logInfo(`Inserted ${count} betlist records for run ${runId}`);
-    return count;
+
+    logInfo(
+      `Betlist for run ${runId}: ✅ Inserted ${insertedCount} new records, ℹ️  Skipped ${skippedCount} duplicates`
+    );
+
+    return { inserted: insertedCount, skipped: skippedCount };
   } catch (error) {
     await client.query("ROLLBACK");
     logError("Failed to insert betlist records", error);

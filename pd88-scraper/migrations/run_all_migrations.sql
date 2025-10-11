@@ -49,6 +49,10 @@
 \i 010_add_credit_statement_to_scrape_type.sql
 \echo ''
 
+\echo '>>> Running migration 011: add unique constraint to betlist'
+\i 011_add_betlist_unique_constraint.sql
+\echo ''
+
 \echo '========================================='
 \echo 'All migrations completed successfully!'
 \echo '========================================='

@@ -313,13 +313,21 @@ async function scrapeBetlistReport() {
       console.log("💾 Saving data to database...");
 
       try {
-        if (betlistData && betlistData.rows) {
-          const betlistCount = await insertBetlist(
+        if (
+          betlistData &&
+          betlistData.betlistData &&
+          betlistData.betlistData.rows
+        ) {
+          const result = await insertBetlist(
             runTimestamp,
             today,
-            betlistData.rows
+            betlistData.betlistData.rows
           );
-          console.log(`   ✅ Saved ${betlistCount} betlist records`);
+          console.log(
+            `   ✅ Inserted ${result.inserted} new records, ℹ️  Skipped ${result.skipped} duplicates`
+          );
+        } else {
+          console.log(`   ℹ️  No betlist data to save`);
         }
 
         dbTimer.end();
