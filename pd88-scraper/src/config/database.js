@@ -16,7 +16,15 @@ const dbConfig = {
   // Connection pool settings
   max: parseInt(process.env.DB_POOL_MAX || "10"), // Maximum number of clients
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT || "30000"),
-  connectionTimeoutMillis: parseInt(process.env.DB_CONNECT_TIMEOUT || "10000"),
+  connectionTimeoutMillis: parseInt(process.env.DB_CONNECT_TIMEOUT || "60000"), // Increased to 60s for cloud databases
+  // SSL configuration for managed databases (Linode/Akamai, AWS RDS, etc.)
+  ssl:
+    process.env.DB_SSL === "true"
+      ? {
+          rejectUnauthorized:
+            process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
+        }
+      : false,
 };
 
 // Create connection pool
