@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is a **production web scraping system** for PD888 betting platform that runs scheduled data collection across 3 main scrapers (Summary, Member, Betlist). Uses Playwright for browser automation and stores results in both files (JSON/PDF) and PostgreSQL database. Includes Backblaze B2 cloud backup, comprehensive logging, and runs on 5-minute intervals via node-cron.
+This is a **production web scraping system** for PD888 betting platform that runs scheduled data collection across 4 main scrapers (Summary, Member, Betlist, Credit Statement). Uses Playwright for browser automation and stores results in both files (JSON/PDF) and PostgreSQL database. Includes Backblaze B2 cloud backup, comprehensive logging, and runs on 5-minute intervals via node-cron.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ This is a **production web scraping system** for PD888 betting platform that run
 
 ```
 src/index.js → orchestrator that runs scrapers by name
-src/scrapers/   → {summary,member,betlist,other}-scraper.js
+src/scrapers/   → {summary,member,betlist,credit-statement,other}-scraper.js
 src/utils/      → shared utilities (browser, file, logger, db, html-parser)
 src/config/     → centralized CONFIG object and database pool
 ```
@@ -27,10 +27,11 @@ src/config/     → centralized CONFIG object and database pool
 
 ### Database Schema
 
-7 tables with single-run tracking pattern:
+8 tables with single-run tracking pattern:
 
 - **scrape_runs** (parent): tracks each scrape execution with `run_id`, `scrape_type`, `scrape_date`, `scrape_5m_number`, `status`
-- Child tables: `summary_transaction`, `summary_bonus`, `summary_winlose`, `members`, `betlist` - all reference `scrape_run_id` with CASCADE delete
+  - Allowed `scrape_type` values: 'summary', 'member', 'betlist', 'credit-statement'
+- Child tables: `summary_transaction`, `summary_bonus`, `summary_winlose`, `members`, `betlist`, `credit_statements` - all reference `scrape_run_id` with CASCADE delete
 
 **Critical**: `scrape_5m_number` exists ONLY in `scrape_runs` (normalized design after migration 008). Each scrape run calculates its 5-minute interval number (0-287 per day) via `get5MinuteInterval()`.
 
@@ -39,7 +40,7 @@ src/config/     → centralized CONFIG object and database pool
 All settings centralized in `src/config/index.js`:
 
 - `CONFIG` object: credentials, URLs, browser/PDF settings, timeouts, B2 config
-- Endpoint arrays: `SUMMARY_ENDPOINTS`, `MEMBER_ENDPOINT`, `BETLIST_ENDPOINT`
+- Endpoint arrays: `SUMMARY_ENDPOINTS`, `MEMBER_ENDPOINT`, `BETLIST_ENDPOINT`, `CREDIT_STATEMENT_ENDPOINT`
 - Environment variables loaded via dotenv (see `.env.example`)
 
 **Important**: Use `APP_USERNAME`/`APP_PASSWORD` (NOT `USERNAME`/`PASSWORD`) to avoid Windows system variable conflicts.
@@ -59,7 +60,7 @@ All settings centralized in `src/config/index.js`:
 
 ```bash
 # Individual scrapers
-npm run scrape:summary|member|betlist
+npm run scrape:summary|member|betlist|credit-statement
 
 # All scrapers sequentially (5s delay between)
 npm run scrape:all
@@ -73,11 +74,14 @@ node run-migrations.js
 
 ### HTML Data Extraction
 
-API responses contain HTML that needs parsing (e.g., `<a href="/admin/agent/member/detail?mid=10">testuser</a>`). Use `src/utils/html-parser.js` functions:
+API responses contain HTML that needs parsing. Use `src/utils/html-parser.js` functions:
 
 - `parseMemberLink(html)` → extracts username, memberId, url
+  - Handles standard format: `<a href="/detail?mid=10">user</a>`
+  - Handles onclick format: `<a href="#" onclick="parent.addPanel(..., 'https://.../member/detail/45', ...)">user</a>`
 - `parseMemberCountLink(html)` → extracts count from onclick links
 - `parseGameName(html)` → extracts game from betlist detail field
+- `parseDateTime(datetime)` → converts "YYYY/MM/DD HH:MM:SS" or "YYYY-MM-DD HH:MM:SS" to ISO format
 - `stripHtmlTags(html)` → cleans HTML to plain text
 
 ### Database Operations
@@ -169,6 +173,8 @@ Migrations in `migrations/` run sequentially via `run-migrations.js`:
 - Naming: `00X_description.sql` (001→002→003...)
 - Master file: `run_all_migrations.sql` executes all in order
 - Recent: Migration 007 added `scrape_5m_number`, Migration 008 normalized it to parent table only
+- Migration 009 added `credit_statements` table (21 columns with member extraction)
+- Migration 010 added 'credit-statement' to scrape_type constraint (CRITICAL for credit statement scraper)
 
 ## Cloud Backup (Optional)
 
@@ -186,6 +192,8 @@ Backblaze B2 integration via `src/utils/b2-upload.js`:
 - **CRON-SETUP.md**: Scheduling guide (node-cron, Windows Task Scheduler, systemd)
 - **API.md**: Endpoint reference
 - **migrations/README.md**: Database migration guide
+- **CREDIT-STATEMENT-SETUP-COMPLETE.md**: Credit statement scraper complete guide
+- **CREDIT-STATEMENT-DATA-STRUCTURE.md**: Credit statement data structure and queries
 - **CHANGELOG.md**: Version history
 
 ## Critical Notes
