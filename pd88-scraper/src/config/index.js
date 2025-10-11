@@ -106,6 +106,17 @@ const BETLIST_ENDPOINT = {
 // Betlist scraper URL
 const BETLIST_URL = "https://pd888.nigaxo.com/report/betlist";
 
+// API Endpoint for credit statement scraper
+const CREDIT_STATEMENT_ENDPOINT = {
+  url: "https://pd888.nigaxo.com/system/website/statement/data/0",
+  name: "creditStatementData",
+  description: "Credit Statement Report",
+};
+
+// Credit statement scraper URL
+const CREDIT_STATEMENT_URL =
+  "https://pd888.nigaxo.com/system/website/statement";
+
 module.exports = {
   CONFIG,
   SUMMARY_ENDPOINTS,
@@ -113,4 +124,6 @@ module.exports = {
   MEMBER_URL,
   BETLIST_ENDPOINT,
   BETLIST_URL,
+  CREDIT_STATEMENT_ENDPOINT,
+  CREDIT_STATEMENT_URL,
 };

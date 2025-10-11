@@ -5,7 +5,8 @@
 
 /**
  * Extract member information from HTML link
- * Example: "<a href="/admin/agent/member/detail?mid=10">testuser</a>"
+ * Example 1: "<a href="/admin/agent/member/detail?mid=10">testuser</a>"
+ * Example 2: "<a href="#" onclick="parent.addPanel('Member > HHHtest', 'https://pd888.nigaxo.com/member/detail/45', '#menu-member')">HHHtest</a>"
  * @param {string} html - HTML string containing member link
  * @returns {Object} { username, memberId, url }
  */
@@ -26,16 +27,32 @@ function parseMemberLink(html) {
     result.username = usernameMatch[1].trim();
   }
 
-  // Extract member ID from mid parameter
+  // Extract member ID from mid parameter (format: ?mid=10)
   const midMatch = html.match(/mid=(\d+)/);
   if (midMatch) {
     result.memberId = parseInt(midMatch[1]);
   }
 
-  // Extract URL from href
+  // Extract member ID from detail URL (format: /member/detail/45)
+  if (!result.memberId) {
+    const detailMatch = html.match(/\/member\/detail\/(\d+)/);
+    if (detailMatch) {
+      result.memberId = parseInt(detailMatch[1]);
+    }
+  }
+
+  // Extract URL from href attribute
   const urlMatch = html.match(/href="([^"]+)"/);
-  if (urlMatch) {
+  if (urlMatch && urlMatch[1] !== "#") {
     result.url = urlMatch[1];
+  }
+
+  // Extract URL from onclick attribute (for credit statement format)
+  if (!result.url || result.url === "#") {
+    const onclickMatch = html.match(/onclick="[^"]*'(https?:\/\/[^']+)'/);
+    if (onclickMatch) {
+      result.url = onclickMatch[1];
+    }
   }
 
   return result;
@@ -197,6 +214,10 @@ function parseInteger(value) {
 
 /**
  * Parse datetime string to ISO format
+ * Handles multiple formats:
+ * - "2025-10-09 17:46:11" (standard SQL format)
+ * - "2025/10/09 17:46:11" (credit statement format)
+ * - ISO strings
  * @param {string} datetime - Datetime string
  * @returns {string|null} ISO datetime string or null
  */
@@ -206,7 +227,10 @@ function parseDateTime(datetime) {
   }
 
   try {
-    const date = new Date(datetime);
+    // Replace forward slashes with hyphens for better parsing
+    const normalizedDateTime = datetime.replace(/\//g, "-");
+
+    const date = new Date(normalizedDateTime);
     if (isNaN(date.getTime())) {
       return null;
     }

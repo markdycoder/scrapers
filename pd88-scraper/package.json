@@ -10,6 +10,7 @@
     "scrape:summary": "node src/index.js summary",
     "scrape:member": "node src/index.js member",
     "scrape:betlist": "node src/index.js betlist",
+    "scrape:credit-statement": "node src/index.js credit-statement",
     "scrape:other": "node src/index.js other",
     "scrape:all": "node src/index.js all",
     "legacy:scrape": "node paldo-scraper.js",

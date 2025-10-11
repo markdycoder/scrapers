@@ -19,6 +19,8 @@ const migrationFiles = [
   "006_create_betlist.sql",
   "007_add_scrape_5m_number.sql",
   "008_remove_scrape_5m_from_children.sql",
+  "009_create_credit_statements.sql",
+  "010_add_credit_statement_to_scrape_type.sql",
 ];
 
 /**
@@ -73,6 +75,7 @@ async function getRowCounts() {
     "summary_winlose",
     "members",
     "betlist",
+    "credit_statements",
   ];
 
   const counts = {};
