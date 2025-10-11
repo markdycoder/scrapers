@@ -15,6 +15,7 @@ const {
   scrapeSummaryReport,
   scrapeMemberReport,
   scrapeBetlistReport,
+  scrapeCreditStatementReport,
 } = require("./src/index");
 const {
   logInfo,
@@ -60,7 +61,7 @@ logInfo("📅 Configured schedule:");
 logInfo(
   "   - All scrapers run sequentially at 5-minute marks (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)"
 );
-logInfo("   - Order: Summary → Member → Betlist");
+logInfo("   - Order: Summary → Member → Betlist → Credit Statement");
 logInfo(`📝 Log file: ${getLogFilePath()}`);
 logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
 logInfo("\n⌨️  Press Ctrl+C to stop the scheduler");
@@ -113,7 +114,7 @@ cron.schedule("0,5,10,15,20,25,30,35,40,45,50,55 * * * *", async () => {
   await new Promise((resolve) => setTimeout(resolve, 5000));
 
   // 3. Run betlist scraper
-  logInfo("📊 [3/3] Running Betlist Scraper...");
+  logInfo("📊 [3/4] Running Betlist Scraper...");
   const betlistTimer = createTimer("Betlist Scraper");
   betlistTimer.start();
 
@@ -124,6 +125,28 @@ cron.schedule("0,5,10,15,20,25,30,35,40,45,50,55 * * * *", async () => {
   } catch (error) {
     betlistTimer.end();
     logError("Unexpected error in Betlist scraper", error);
+  }
+
+  // Wait between scrapers to avoid rate limiting
+  logInfo("⏳ Waiting 5 seconds before next scraper...");
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+
+  // 4. Run credit statement scraper
+  logInfo("📊 [4/4] Running Credit Statement Scraper...");
+  const creditStatementTimer = createTimer("Credit Statement Scraper");
+  creditStatementTimer.start();
+
+  try {
+    const creditStatementResult = await scrapeCreditStatementReport();
+    const creditStatementDuration = creditStatementTimer.end();
+    logScraperResult(
+      "Credit Statement",
+      creditStatementResult,
+      creditStatementDuration
+    );
+  } catch (error) {
+    creditStatementTimer.end();
+    logError("Unexpected error in Credit Statement scraper", error);
   }
 
   const batchDuration = batchTimer.end();

@@ -41,6 +41,14 @@
 \i 006_create_betlist.sql
 \echo ''
 
+\echo '>>> Running migration 009: credit_statements table'
+\i 009_create_credit_statements.sql
+\echo ''
+
+\echo '>>> Running migration 010: add credit-statement to scrape_type'
+\i 010_add_credit_statement_to_scrape_type.sql
+\echo ''
+
 \echo '========================================='
 \echo 'All migrations completed successfully!'
 \echo '========================================='
@@ -67,4 +75,6 @@ UNION ALL
 SELECT 'members', COUNT(*) FROM members
 UNION ALL
 SELECT 'betlist', COUNT(*) FROM betlist
+UNION ALL
+SELECT 'credit_statements', COUNT(*) FROM credit_statements
 ORDER BY table_name;

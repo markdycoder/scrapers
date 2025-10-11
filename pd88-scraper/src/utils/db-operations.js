@@ -455,6 +455,85 @@ async function insertBetlist(runId, scrapeDate, rows) {
   }
 }
 
+/**
+ * Insert credit statement records
+ * @param {string} runId - Scrape run ID
+ * @param {string} scrapeDate - Date being scraped
+ * @param {Array} rows - Credit statement rows from API response
+ * @returns {Promise<number>} Number of records inserted
+ */
+async function insertCreditStatements(runId, scrapeDate, rows) {
+  if (!rows || rows.length === 0) {
+    return 0;
+  }
+
+  const client = await getClient();
+
+  try {
+    await client.query("BEGIN");
+
+    let count = 0;
+    for (const row of rows) {
+      // Parse member info from HTML account field
+      // Example: <a href="#" onclick="parent.addPanel('Member > HHHtest', 'https://pd888.nigaxo.com/member/detail/45', '#menu-member')">HHHtest</a>
+      const memberData = parseMemberLink(row.account || "");
+
+      // Parse transaction date (format: "2025/10/09 17:46:11")
+      const transactionDate = parseDateTime(row.date);
+
+      // Check if is_rollback contains icon-cancel (indicates can be rolled back)
+      const isRollback = row.is_rollback
+        ? row.is_rollback.includes("icon-cancel")
+        : false;
+
+      const sql = `
+        INSERT INTO credit_statements (
+          scrape_run_id, scrape_date,
+          transaction_date, transaction_type, agent,
+          member_username, member_id, member_url, account_html,
+          credit, debit, balance,
+          remark, ledger_type, bank_account, operated_by,
+          is_rollback, is_rollback_html
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+      `;
+
+      const values = [
+        runId,
+        scrapeDate,
+        transactionDate,
+        row.type || null,
+        row.agent || null,
+        memberData.username,
+        memberData.memberId,
+        memberData.url,
+        row.account || null,
+        parseDecimal(row.credit),
+        parseDecimal(row.debit),
+        parseDecimal(row.balance),
+        row.remark || null,
+        row.ledger_type || null,
+        row.bank_account || null,
+        row.operatedby || null,
+        isRollback,
+        row.is_rollback || null,
+      ];
+
+      await client.query(sql, values);
+      count++;
+    }
+
+    await client.query("COMMIT");
+    logInfo(`Inserted ${count} credit statement records for run ${runId}`);
+    return count;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    logError("Failed to insert credit statement records", error);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   insertScrapeRun,
   updateScrapeRunStatus,
@@ -463,4 +542,5 @@ module.exports = {
   insertSummaryWinlose,
   insertMembers,
   insertBetlist,
+  insertCreditStatements,
 };
