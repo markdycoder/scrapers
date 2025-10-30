@@ -16,6 +16,7 @@ const {
   scrapeMemberReport,
   scrapeBetlistReport,
   scrapeCreditStatementReport,
+  runAllScrapersParallel,
 } = require("./src/index");
 const {
   logInfo,
@@ -26,6 +27,7 @@ const {
   logScraperResult,
   getLogFilePath,
   cleanupOldLogs,
+  formatDuration,
 } = require("./src/utils/logger");
 
 /**
@@ -59,9 +61,10 @@ function getNextRunTime() {
 logSeparator("🕐 Scheduler Started");
 logInfo("📅 Configured schedule:");
 logInfo(
-  "   - All scrapers run sequentially at 5-minute marks (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)"
+  "   - All scrapers run in PARALLEL at 5-minute marks (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)"
 );
-logInfo("   - Order: Summary → Member → Betlist → Credit Statement");
+logInfo("   - Using single browser with multiple tabs for better performance");
+logInfo("   - Order: All scrapers execute simultaneously");
 logInfo(`📝 Log file: ${getLogFilePath()}`);
 logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
 logInfo("\n⌨️  Press Ctrl+C to stop the scheduler");
@@ -70,93 +73,27 @@ logSeparator();
 // Clean up old logs on startup (keep last 30 days)
 cleanupOldLogs(30);
 
-// Run all scrapers sequentially at exact 5-minute intervals (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)
+// Run all scrapers in parallel at exact 5-minute intervals (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)
 cron.schedule("0,5,10,15,20,25,30,35,40,45,50,55 * * * *", async () => {
-  logSeparator("⏰ Scheduled Job Triggered: All Scrapers");
+  logSeparator("⏰ Scheduled Job Triggered: All Scrapers (Parallel)");
 
-  const batchTimer = createTimer("Complete Batch");
+  const batchTimer = createTimer("Complete Parallel Batch");
   batchTimer.start();
 
-  // 1. Run summary scraper
-  logInfo("📊 [1/3] Running Summary Scraper...");
-  const summaryTimer = createTimer("Summary Scraper");
-  summaryTimer.start();
-
   try {
-    const summaryResult = await scrapeSummaryReport();
-    const summaryDuration = summaryTimer.end();
-    logScraperResult("Summary", summaryResult, summaryDuration);
+    // Run all scrapers in parallel
+    const results = await runAllScrapersParallel();
+
+    const batchDuration = batchTimer.end();
+    logSeparator("📊 Parallel Batch Completed Successfully");
+    logSuccess("All scrapers completed");
+    logInfo(`Total batch duration: ${formatDuration(batchDuration)}`);
+    logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
+    logSeparator();
   } catch (error) {
-    summaryTimer.end();
-    logError("Unexpected error in Summary scraper", error);
+    batchTimer.end();
+    logError("Parallel batch execution failed", error);
+    logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
+    logSeparator();
   }
-
-  // Wait between scrapers to avoid rate limiting
-  logInfo("⏳ Waiting 5 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-
-  // 2. Run member scraper
-  logInfo("📊 [2/3] Running Member Scraper...");
-  const memberTimer = createTimer("Member Scraper");
-  memberTimer.start();
-
-  try {
-    const memberResult = await scrapeMemberReport();
-    const memberDuration = memberTimer.end();
-    logScraperResult("Member", memberResult, memberDuration);
-  } catch (error) {
-    memberTimer.end();
-    logError("Unexpected error in Member scraper", error);
-  }
-
-  // Wait between scrapers to avoid rate limiting
-  logInfo("⏳ Waiting 5 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-
-  // 3. Run betlist scraper
-  logInfo("📊 [3/4] Running Betlist Scraper...");
-  const betlistTimer = createTimer("Betlist Scraper");
-  betlistTimer.start();
-
-  try {
-    const betlistResult = await scrapeBetlistReport();
-    const betlistDuration = betlistTimer.end();
-    logScraperResult("Betlist", betlistResult, betlistDuration);
-  } catch (error) {
-    betlistTimer.end();
-    logError("Unexpected error in Betlist scraper", error);
-  }
-
-  // Wait between scrapers to avoid rate limiting
-  logInfo("⏳ Waiting 5 seconds before next scraper...");
-  await new Promise((resolve) => setTimeout(resolve, 5000));
-
-  // 4. Run credit statement scraper
-  logInfo("📊 [4/4] Running Credit Statement Scraper...");
-  const creditStatementTimer = createTimer("Credit Statement Scraper");
-  creditStatementTimer.start();
-
-  try {
-    const creditStatementResult = await scrapeCreditStatementReport();
-    const creditStatementDuration = creditStatementTimer.end();
-    logScraperResult(
-      "Credit Statement",
-      creditStatementResult,
-      creditStatementDuration
-    );
-  } catch (error) {
-    creditStatementTimer.end();
-    logError("Unexpected error in Credit Statement scraper", error);
-  }
-
-  const batchDuration = batchTimer.end();
-  logSeparator("📊 Batch Completed Successfully");
-  logSuccess(`All scrapers completed`);
-  logInfo(
-    `Total batch duration: ${require("./src/utils/logger").formatDuration(
-      batchDuration
-    )}`
-  );
-  logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
-  logSeparator();
 });

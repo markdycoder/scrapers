@@ -4,6 +4,8 @@
 
 This is a **production web scraping system** for PD888 betting platform that runs scheduled data collection across 4 main scrapers (Summary, Member, Betlist, Credit Statement). Uses Playwright for browser automation and stores results in both files (JSON/PDF) and PostgreSQL database. Includes Backblaze B2 cloud backup, comprehensive logging, and runs on 5-minute intervals via node-cron.
 
+**Parallel Execution**: Since v2.0, all scrapers can run simultaneously in multiple tabs within a single browser session for 2-3x faster performance (~60s vs ~120-180s).
+
 ## Architecture
 
 ### Modular Scraper System
@@ -15,15 +17,20 @@ src/utils/      → shared utilities (browser, file, logger, db, html-parser)
 src/config/     → centralized CONFIG object and database pool
 ```
 
-**Pattern**: Each scraper exports an async function (e.g., `scrapeSummaryReport()`) that returns `{ success, error?, outputPath?, runId? }`. All scrapers follow identical workflow:
+**Pattern**: Each scraper exports an async function (e.g., `scrapeSummaryReport(options)`) that returns `{ success, error?, outputPath?, runId? }`. All scrapers follow identical workflow:
 
 1. Test DB connection (gracefully degrades if DB unavailable)
-2. Launch browser and login via `performLogin(page)`
+2. Launch browser and login via `performLogin(page)` OR use shared session (parallel mode)
 3. Navigate to target page and fetch API data
 4. Save to timestamped folders: `{scraper}-YYYY-MM-DD/{scraper}-TIMESTAMP/`
 5. Insert data to database tables via `db-operations.js`
 6. Upload to Backblaze B2 if enabled
 7. Return success result
+
+**Execution Modes**:
+
+- **Standalone**: Each scraper launches its own browser, logs in independently (backward compatible)
+- **Parallel**: All scrapers share one browser with multiple tabs, single login (~2-3x faster)
 
 ### Database Schema
 
@@ -33,7 +40,7 @@ src/config/     → centralized CONFIG object and database pool
   - Allowed `scrape_type` values: 'summary', 'member', 'betlist', 'credit-statement'
 - Child tables: `summary_transaction`, `summary_bonus`, `summary_winlose`, `members`, `betlist`, `credit_statements` - all reference `scrape_run_id` with CASCADE delete
 
-**Critical**: `scrape_5m_number` exists ONLY in `scrape_runs` (normalized design after migration 008). Each scrape run calculates its 5-minute interval number (0-287 per day) via `get5MinuteInterval()`.
+**Critical**: `scrape_5m_number` exists ONLY in `scrape_runs` (normalized design after migration 008). Each scrape run calculates its 5-minute interval number (0-287 per day, where 0=00:00-00:04, 287=23:55-23:59) via `get5MinuteInterval()` in `src/utils/file.js`.
 
 ### Configuration Management
 
@@ -44,6 +51,16 @@ All settings centralized in `src/config/index.js`:
 - Environment variables loaded via dotenv (see `.env.example`)
 
 **Important**: Use `APP_USERNAME`/`APP_PASSWORD` (NOT `USERNAME`/`PASSWORD`) to avoid Windows system variable conflicts.
+
+### Database Connection
+
+Connection pooling via `src/config/database.js`:
+
+- Supports SSL connections for cloud databases (Linode/Akamai, AWS RDS): Set `DB_SSL=true` in `.env`
+- Connection timeout: 60 seconds (configurable via `DB_CONNECT_TIMEOUT`)
+- Pool size: Max 10 clients (configurable via `DB_POOL_MAX`)
+- Always use `getClient()` for transactions and release in `finally` block
+- Use `testConnection()` before scraping to gracefully degrade if DB unavailable
 
 ## Key Workflows
 
@@ -62,15 +79,42 @@ All settings centralized in `src/config/index.js`:
 # Individual scrapers
 npm run scrape:summary|member|betlist|credit-statement
 
-# All scrapers sequentially (5s delay between)
+# All scrapers sequentially (5s delay between) - Legacy mode
 npm run scrape:all
 
-# Production scheduler (5-min intervals)
+# All scrapers in parallel (2-3x faster, single browser) - Recommended
+npm run scrape:all:parallel
+
+# Production scheduler (5-min intervals, runs in parallel mode by default)
 node scheduler.js
 
 # Database migrations
 node run-migrations.js
+
+# Test database connection
+npm run db:test
 ```
+
+### Parallel Execution Pattern
+
+All scrapers support optional `options` parameter for parallel execution:
+
+```javascript
+const result = await scrapeSummaryReport({
+  browser: sharedBrowser, // Existing browser instance
+  page: newTab, // New tab in existing browser
+  dbConnected: true, // DB status from parent
+  sharedSession: true, // Skip login, use shared session
+});
+```
+
+Orchestrated by `src/utils/parallel-scraper.js` which:
+
+1. Launches single browser and performs login once
+2. Creates array of scraper promises with individual tabs
+3. Executes `Promise.all()` for true parallelism
+4. Aggregates results from all scrapers
+5. Closes browser after all complete
 
 ### HTML Data Extraction
 
@@ -101,6 +145,8 @@ try {
   client.release();
 }
 ```
+
+**Duplicate Prevention**: All child table inserts use `ON CONFLICT DO NOTHING` pattern. Betlist uses composite unique constraint `(bet_datetime, reference_number, member_username)` - returns `{ inserted: X, skipped: Y }` to track duplicates.
 
 ## Testing & Debugging
 
@@ -181,16 +227,21 @@ Migrations in `migrations/` run sequentially via `run-migrations.js`:
 
 Backblaze B2 integration via `src/utils/b2-upload.js`:
 
-- Enable: Set `B2_UPLOAD_ENABLED=true` in .env
+- **Default**: DISABLED (`B2_UPLOAD_ENABLED=false`) for maximum speed
+- **Recommendation**: Use separate async upload service instead of inline uploads
+- Enable inline: Set `B2_UPLOAD_ENABLED=true` in .env (adds 3-5s per scraper)
 - Requires: `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_ID`
-- Uploads entire output folder after successful scrape
+- When enabled: Uploads entire output folder after successful scrape
 - Uses `generateB2FolderPath()` for consistent cloud naming
+
+**Performance Note**: Disabled by default to prioritize scraping speed. Implement separate upload service for async cloud backup.
 
 ## Documentation
 
 - **README.md**: Main user guide with setup instructions
 - **DATABASE-SETUP.md**: PostgreSQL installation and schema details
 - **CRON-SETUP.md**: Scheduling guide (node-cron, Windows Task Scheduler, systemd)
+- **PARALLEL-EXECUTION.md**: Parallel scraping guide with performance comparison
 - **API.md**: Endpoint reference
 - **migrations/README.md**: Database migration guide
 - **CREDIT-STATEMENT-SETUP-COMPLETE.md**: Credit statement scraper complete guide
@@ -199,13 +250,14 @@ Backblaze B2 integration via `src/utils/b2-upload.js`:
 
 ## Critical Notes
 
-1. **5-Minute Interval System**: Scheduler runs at :00, :05, :10, etc. Each run gets unique `scrape_5m_number` (0-287)
-2. **Database Connection Pooling**: Use `pool` from `src/config/database.js`, always release clients
-3. **Rate Limiting**: 3-5 second delays between scrapers to avoid detection
-4. **PDF Capture**: Must be captured from SAME page load as API data for synchronization
-5. **Windows Path Handling**: Use `path.join()` for cross-platform compatibility
-6. **Environment Variables**: Never commit `.env` file (use `.env.example` template)
-7. **Betlist Duplicate Prevention**: Uses composite UNIQUE constraint on `(bet_datetime, reference_number, member_username)` because `reference_number` can be "0" for multiple bets due to source system bug. All inserts use `ON CONFLICT DO NOTHING` pattern.
+1. **5-Minute Interval System**: Scheduler runs at :00, :05, :10, :15, :20, :25, :30, :35, :40, :45, :50, :55. Each run gets unique `scrape_5m_number` (0-287, where 0=00:00-00:04, 287=23:55-23:59)
+2. **Database Connection Pooling**: Use `pool` from `src/config/database.js`, always release clients in `finally` blocks
+3. **SSL for Cloud Databases**: Set `DB_SSL=true` in `.env` for Linode/Akaai, AWS RDS, or other managed PostgreSQL instances
+4. **Rate Limiting**: 3-5 second delays between scrapers to avoid detection (see `TIMEOUTS.BETWEEN_REQUESTS` in config)
+5. **PDF Capture**: Must be captured from SAME page load as API data for synchronization
+6. **Windows Path Handling**: Use `path.join()` for cross-platform compatibility
+7. **Environment Variables**: Never commit `.env` file (use `.env.example` template)
+8. **Betlist Duplicate Prevention**: Uses composite UNIQUE constraint on `(bet_datetime, reference_number, member_username)` because `reference_number` can be "0" for multiple bets due to source system bug. All inserts use `ON CONFLICT DO NOTHING` pattern and return `{ inserted, skipped }` counts.
 
 ## Common Tasks
 

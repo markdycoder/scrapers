@@ -4,7 +4,44 @@
 
 The scheduler (`scheduler.js`) runs scrapers every 5 minutes. In production, you need a process manager to keep it running continuously, even after closing the terminal or server reboots.
 
-## 🚀 Deployment with PM2 (Recommended)
+## � Prerequisites
+
+Before deploying, ensure your server has:
+
+- Node.js 14+ installed
+- Git installed
+- PostgreSQL client installed (for `psql` commands)
+- Sufficient resources (2GB RAM, 2 vCPU recommended)
+
+## �🚀 Complete Deployment Steps
+
+### Step 0: Initial Server Setup
+
+```bash
+# SSH into your Ubuntu server
+ssh root@your-server
+
+# Navigate to project directory
+cd /root/pd88-scraper
+
+# Pull latest code
+git pull origin main
+
+# Install Node.js dependencies
+npm install
+
+# ⚠️ CRITICAL: Install Playwright browsers
+npx playwright install chromium
+
+# Install system dependencies for Playwright (if needed)
+npx playwright install-deps chromium
+```
+
+**Why this step is critical:**
+
+- `npm install` only installs Node.js packages
+- Playwright requires separate browser binary installation
+- Without this, you'll get: "Executable doesn't exist at /root/.cache/ms-playwright/..."
 
 ### Step 1: Install PM2
 
@@ -326,6 +363,36 @@ pm2 web
 ```
 
 ## 🚨 Troubleshooting
+
+### Error: "Executable doesn't exist at /root/.cache/ms-playwright/..."
+
+**Error Message:**
+
+```
+browserType.launch: Executable doesn't exist at /root/.cache/ms-playwright/chromium_headless_shell-1193/chrome-linux/headless_shell
+```
+
+**Cause:** Playwright browsers not installed
+
+**Solution:**
+
+```bash
+cd /root/pd88-scraper
+
+# Install Playwright browsers
+npx playwright install chromium
+
+# If you get dependency errors, install system dependencies
+npx playwright install-deps chromium
+
+# Verify installation
+ls -la /root/.cache/ms-playwright/
+
+# Restart scheduler
+pm2 restart paldo888-scheduler
+```
+
+**Note:** This is the most common deployment error. Always run `npx playwright install chromium` after `npm install`.
 
 ### Scheduler Not Running
 

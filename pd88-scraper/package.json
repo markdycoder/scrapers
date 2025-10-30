@@ -13,6 +13,7 @@
     "scrape:credit-statement": "node src/index.js credit-statement",
     "scrape:other": "node src/index.js other",
     "scrape:all": "node src/index.js all",
+    "scrape:all:parallel": "node src/index.js all parallel",
     "legacy:scrape": "node paldo-scraper.js",
     "db:migrate": "node run-migrations.js",
     "db:test": "node -e \"require('./src/config/database').testConnection().then(() => process.exit(0)).catch(() => process.exit(1))\""
