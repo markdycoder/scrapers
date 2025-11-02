@@ -71,32 +71,45 @@ async function fetchAllSummaries(page, dateString) {
 
 /**
  * Main function to scrape summary reports
+ * @param {Object} options - Optional execution context for parallel mode
+ * @param {Browser} options.browser - Existing browser instance (for parallel execution)
+ * @param {Page} options.page - Existing page instance (for parallel execution)
+ * @param {boolean} options.dbConnected - DB connection status (for parallel execution)
+ * @param {boolean} options.sharedSession - Whether using shared login session
  * @returns {Promise<Object>} Result with success status and file paths
  */
-async function scrapeSummaryReport() {
+async function scrapeSummaryReport(options = {}) {
   const mainTimer = createTimer("Summary Report Scraper");
   mainTimer.start();
 
-  let browser;
+  const isParallel = options.sharedSession || false;
+  let browser = options.browser;
+  let page = options.page;
+  let dbConnected = options.dbConnected;
   let runId;
   const today = getTodayDate();
 
   try {
-    // Test database connection
-    printSeparator();
-    console.log("🗄️  Testing database connection...");
-    const dbConnected = await testConnection();
-    if (!dbConnected) {
-      console.log(
-        "⚠️  Warning: Database connection failed. Will continue without DB save."
-      );
+    // Test database connection (only if not provided)
+    if (dbConnected === undefined) {
+      printSeparator();
+      console.log("🗄️  Testing database connection...");
+      dbConnected = await testConnection();
+      if (!dbConnected) {
+        console.log(
+          "⚠️  Warning: Database connection failed. Will continue without DB save."
+        );
+      }
     }
 
-    const browserTimer = createTimer("Browser Launch");
-    browserTimer.start();
-    browser = await launchBrowser();
-    const page = await browser.newPage();
-    browserTimer.end();
+    // Launch browser only if not provided (standalone mode)
+    if (!browser) {
+      const browserTimer = createTimer("Browser Launch");
+      browserTimer.start();
+      browser = await launchBrowser();
+      page = await browser.newPage();
+      browserTimer.end();
+    }
 
     const runTimestamp = generateTimestamp();
     const interval = get5MinuteInterval();
@@ -116,11 +129,15 @@ async function scrapeSummaryReport() {
       });
     }
 
-    // Step 1: Login
-    const loginTimer = createTimer("Login");
-    loginTimer.start();
-    await performLogin(page);
-    loginTimer.end();
+    // Step 1: Login (only if not in shared session mode)
+    if (!isParallel) {
+      const loginTimer = createTimer("Login");
+      loginTimer.start();
+      await performLogin(page);
+      loginTimer.end();
+    } else {
+      console.log("🔐 Using shared login session (parallel mode)");
+    }
 
     // Step 2: Setup folder structure
     console.log(`📅 Using date range: ${today} to ${today}`);
@@ -286,7 +303,8 @@ async function scrapeSummaryReport() {
     mainTimer.end();
     return { success: false, error: error.message };
   } finally {
-    if (browser) {
+    // Only close browser if we created it (standalone mode)
+    if (browser && !isParallel) {
       await browser.close();
     }
   }

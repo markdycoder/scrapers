@@ -174,30 +174,38 @@ async function fetchCreditStatementData(page, dateTimeFrom, dateTimeTo) {
  * Main function to scrape credit statement reports
  * @returns {Promise<Object>} Result with success status and file paths
  */
-async function scrapeCreditStatementReport() {
+async function scrapeCreditStatementReport(options = {}) {
   const mainTimer = createTimer("Credit Statement Report Scraper");
   mainTimer.start();
 
-  let browser;
+  const isParallel = options.sharedSession || false;
+  let browser = options.browser;
+  let page = options.page;
+  let dbConnected = options.dbConnected;
   let runId;
   const today = getTodayDate();
 
   try {
-    // Test database connection
-    printSeparator();
-    console.log("🗄️  Testing database connection...");
-    const dbConnected = await testConnection();
+    // Test database connection (only if not provided)
+    if (dbConnected === undefined) {
+      printSeparator();
+      console.log("🗄️  Testing database connection...");
+      dbConnected = await testConnection();
     if (!dbConnected) {
-      console.log(
-        "⚠️  Warning: Database connection failed. Will continue without DB save."
-      );
+        console.log(
+          "⚠️  Warning: Database connection failed. Will continue without DB save."
+        );
+      }
     }
 
-    const browserTimer = createTimer("Browser Launch");
-    browserTimer.start();
-    browser = await launchBrowser();
-    const page = await browser.newPage();
-    browserTimer.end();
+    // Launch browser only if not provided (standalone mode)
+    if (!browser) {
+      const browserTimer = createTimer("Browser Launch");
+      browserTimer.start();
+      browser = await launchBrowser();
+      page = await browser.newPage();
+      browserTimer.end();
+    }
 
     const runTimestamp = generateTimestamp();
     const interval = get5MinuteInterval();
@@ -217,11 +225,15 @@ async function scrapeCreditStatementReport() {
       });
     }
 
-    // Step 1: Login
-    const loginTimer = createTimer("Login");
-    loginTimer.start();
-    await performLogin(page);
-    loginTimer.end();
+    // Step 1: Login (only if not in shared session mode)
+    if (!isParallel) {
+      const loginTimer = createTimer("Login");
+      loginTimer.start();
+      await performLogin(page);
+      loginTimer.end();
+    } else {
+      console.log("🔐 Using shared login session (parallel mode)");
+    }
 
     // Step 2: Setup folder structure
     const dateTimeFrom = `${today} 00:00:00`; // Start of day
@@ -437,7 +449,8 @@ async function scrapeCreditStatementReport() {
     mainTimer.end();
     return { success: false, error: error.message };
   } finally {
-    if (browser) {
+    // Only close browser if we created it (standalone mode)
+    if (browser && !isParallel) {
       await browser.close();
     }
   }

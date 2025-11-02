@@ -34,7 +34,8 @@ A robust, maintainable web scraper for PD888 reports that captures both API data
 - **Scheduler Ready** - Built-in support for cron jobs and task scheduling
 - **Multiple Scrapers** - Easy to add new scrapers without touching existing code
 - **Comprehensive Tests** - 47 tests with 67% code coverage using Jest
-- **☁️ Cloud Backup** - Optional automatic upload to Backblaze B2 cloud storage (see [BACKBLAZE-B2-SETUP.md](BACKBLAZE-B2-SETUP.md))
+- **☁️ Cloud Backup** - Optional automatic upload to Backblaze B2 (disabled by default for speed - use separate upload service)
+- **⚡ Parallel Execution** - Run all scrapers simultaneously in multiple tabs for 2-3x faster performance
 
 ## 🔧 Prerequisites
 
@@ -122,7 +123,13 @@ const CONFIG = {
 npm run scrape:summary
 ```
 
-**Run all scrapers**:
+**Run all scrapers in parallel** (fastest, recommended):
+
+```bash
+npm run scrape:all:parallel
+```
+
+**Run all scrapers sequentially**:
 
 ```bash
 npm run scrape:all
@@ -136,12 +143,16 @@ npm run legacy:scrape
 
 ### Available Commands
 
-| Command                  | Description                   |
-| ------------------------ | ----------------------------- |
-| `npm run scrape:summary` | Run summary scraper only      |
-| `npm run scrape:other`   | Run other scraper only        |
-| `npm run scrape:all`     | Run all scrapers sequentially |
-| `npm run legacy:scrape`  | Run original paldo-scraper.js |
+| Command                           | Description                         |
+| --------------------------------- | ----------------------------------- |
+| `npm run scrape:summary`          | Run summary scraper only            |
+| `npm run scrape:member`           | Run member scraper only             |
+| `npm run scrape:betlist`          | Run betlist scraper only            |
+| `npm run scrape:credit-statement` | Run credit statement scraper only   |
+| `npm run scrape:other`            | Run other scraper only              |
+| `npm run scrape:all:parallel`     | Run all scrapers in parallel (fast) |
+| `npm run scrape:all`              | Run all scrapers sequentially       |
+| `npm run legacy:scrape`           | Run original paldo-scraper.js       |
 
 ### Direct Node.js Usage
 

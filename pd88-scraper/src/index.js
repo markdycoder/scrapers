@@ -5,6 +5,7 @@ const {
   scrapeCreditStatementReport,
 } = require("./scrapers/credit-statement-scraper");
 const { scrapeOtherData } = require("./scrapers/other-scraper");
+const { runScrapersInParallel } = require("./utils/parallel-scraper");
 
 /**
  * Run a specific scraper by name
@@ -55,6 +56,33 @@ async function runScraper(scraperName) {
   console.log(`${"=".repeat(60)}\n`);
 
   return result;
+}
+
+/**
+ * Run all scrapers in parallel using multiple tabs in a single browser
+ * @returns {Promise<Object>} Results from all scrapers
+ */
+async function runAllScrapersParallel() {
+  console.log("\n" + "=".repeat(60));
+  console.log("🚀 Starting ALL scrapers in PARALLEL...");
+  console.log("💡 Using single browser with multiple tabs");
+  console.log("=".repeat(60) + "\n");
+
+  // Define scraper configurations
+  const scraperConfigs = [
+    { name: "Summary", scraperFunction: scrapeSummaryReport },
+    { name: "Member", scraperFunction: scrapeMemberReport },
+    { name: "Betlist", scraperFunction: scrapeBetlistReport },
+    {
+      name: "Credit Statement",
+      scraperFunction: scrapeCreditStatementReport,
+    },
+  ];
+
+  // Run all scrapers in parallel
+  const results = await runScrapersInParallel(scraperConfigs);
+
+  return results;
 }
 
 /**
@@ -161,6 +189,7 @@ async function runAllScrapers() {
 async function main() {
   const args = process.argv.slice(2);
   const scraperName = args[0];
+  const mode = args[1]; // optional: "parallel" or "sequential"
 
   if (!scraperName) {
     console.log("Usage:");
@@ -179,12 +208,21 @@ async function main() {
     console.log(
       "  node src/index.js other             - Run other scraper only"
     );
-    console.log("  node src/index.js all               - Run all scrapers");
+    console.log(
+      "  node src/index.js all               - Run all scrapers sequentially"
+    );
+    console.log(
+      "  node src/index.js all parallel      - Run all scrapers in parallel (faster!)"
+    );
     process.exit(1);
   }
 
   if (scraperName.toLowerCase() === "all") {
-    await runAllScrapers();
+    if (mode && mode.toLowerCase() === "parallel") {
+      await runAllScrapersParallel();
+    } else {
+      await runAllScrapers();
+    }
   } else {
     await runScraper(scraperName);
   }
@@ -199,6 +237,7 @@ if (require.main === module) {
 module.exports = {
   runScraper,
   runAllScrapers,
+  runAllScrapersParallel,
   scrapeSummaryReport,
   scrapeMemberReport,
   scrapeBetlistReport,
