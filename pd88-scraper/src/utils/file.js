@@ -119,29 +119,116 @@ async function capturePdfScreenshot(page, runFolderPath, filename) {
 }
 
 /**
+ * Save page as HTML file preserving exact visual appearance
+ * @param {Page} page - Playwright page instance
+ * @param {string} runFolderPath - Path to run folder
+ * @param {string} filename - Filename for the HTML
+ * @returns {Promise<string>} HTML filename
+ */
+async function savePageAsHtml(page, runFolderPath, filename) {
+  printSeparator();
+  console.log("💾 Saving complete page as HTML...");
+
+  const htmlPath = path.join(runFolderPath, filename);
+
+  // Wait for EasyUI data grids to fully populate with data
+  console.log("   ⏳ Waiting for data to load...");
+
+  try {
+    // Wait for data cells with actual content
+    await page.waitForFunction(
+      () => {
+        const cells = document.querySelectorAll(
+          "div.datagrid-cell:not(.datagrid-cell-rownumber)"
+        );
+        for (let cell of cells) {
+          const text = cell.textContent?.trim();
+          if (text && text.length > 0 && text !== "&nbsp;") {
+            return true;
+          }
+        }
+        return false;
+      },
+      { timeout: 15000 }
+    );
+    console.log("   ✅ Data loaded");
+    await page.waitForTimeout(3000);
+  } catch (e) {
+    console.log("   ⚠️  Timeout waiting for data");
+    await page.waitForTimeout(5000);
+  }
+
+  // Get the complete page HTML and remove scripts to prevent re-initialization
+  const htmlContent = await page.evaluate(() => {
+    const clone = document.documentElement.cloneNode(true);
+
+    // Remove all script tags to prevent EasyUI from re-initializing
+    const scripts = clone.querySelectorAll("script");
+    scripts.forEach((script) => script.remove());
+
+    // Remove class attributes that trigger EasyUI initialization
+    const easyuiElements = clone.querySelectorAll('[class*="easyui-"]');
+    easyuiElements.forEach((el) => {
+      const classes = el.className
+        .split(" ")
+        .filter((c) => !c.startsWith("easyui-"));
+      el.className = classes.join(" ");
+    });
+
+    // Add inline CSS to ensure visibility
+    const style = clone.ownerDocument.createElement("style");
+    style.textContent = `
+      /* Ensure all content is visible */
+      .datagrid-cell { display: block !important; visibility: visible !important; }
+      .datagrid-row { display: table-row !important; visibility: visible !important; }
+      .datagrid-body { display: block !important; visibility: visible !important; }
+      .tabs-panels { display: block !important; }
+      .panel { display: block !important; }
+      /* Hide duplicate/hidden panels */
+      .panel[style*="display: none"] { display: none !important; }
+    `;
+    clone.querySelector("head")?.appendChild(style);
+
+    const doctype = "<!DOCTYPE html>\n";
+    return doctype + clone.outerHTML;
+  });
+
+  // Save to file
+  fs.writeFileSync(htmlPath, htmlContent, "utf8");
+
+  console.log(`✅ HTML saved: ${filename}`);
+  console.log(`   📄 Complete page snapshot saved`);
+
+  return filename;
+}
+
+/**
  * Print success summary
  * @param {string} scraperName - Name of the scraper
  * @param {string} dateFolderName - Date folder name
  * @param {string} runFolderName - Run folder name
  * @param {string} jsonFilename - JSON filename
- * @param {string} pdfFilename - PDF filename
+ * @param {string} htmlOrPdfFilename - HTML or PDF filename
  */
 function printSuccessSummary(
   scraperName,
   dateFolderName,
   runFolderName,
   jsonFilename,
-  pdfFilename
+  htmlOrPdfFilename
 ) {
   printSeparator();
   console.log(`🎉 ${scraperName} scraper completed successfully!`);
   console.log(`📂 Output folder: ${dateFolderName}/${runFolderName}/`);
   console.log(`   📄 ${jsonFilename} (API data)`);
-  if (pdfFilename) {
-    console.log(`   📑 ${pdfFilename} (Screenshot)`);
+  if (htmlOrPdfFilename) {
+    const fileType = htmlOrPdfFilename.endsWith(".html")
+      ? "HTML Page"
+      : "Screenshot";
+    console.log(`   📑 ${htmlOrPdfFilename} (${fileType})`);
   }
   console.log(
-    "\n✨ Data matched: Screenshot and API captured from same page load"
+    "\n✨ Data matched: Page snapshot and API captured from same page load"
   );
 }
 
@@ -165,6 +252,7 @@ module.exports = {
   createFolderStructure,
   saveJsonData,
   capturePdfScreenshot,
+  savePageAsHtml,
   printSuccessSummary,
   generateB2FolderPath,
 };

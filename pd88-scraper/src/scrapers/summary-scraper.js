@@ -13,6 +13,7 @@ const {
   createFolderStructure,
   saveJsonData,
   capturePdfScreenshot,
+  savePageAsHtml,
   printSuccessSummary,
   generateB2FolderPath,
 } = require("../utils/file");
@@ -166,12 +167,12 @@ async function scrapeSummaryReport(options = {}) {
     const jsonFilename = `summary-${today}-${runTimestamp}_${interval}.json`;
     saveJsonData(allSummaries, runFolderPath, jsonFilename);
 
-    // Step 6: Capture PDF screenshot
-    const pdfTimer = createTimer("PDF Screenshot");
-    pdfTimer.start();
-    const pdfFilename = `summary-${today}-${runTimestamp}_${interval}.pdf`;
-    await capturePdfScreenshot(page, runFolderPath, pdfFilename);
-    pdfTimer.end();
+    // Step 6: Save page as HTML
+    const htmlTimer = createTimer("HTML Page Save");
+    htmlTimer.start();
+    const htmlFilename = `summary-${today}-${runTimestamp}_${interval}.html`;
+    await savePageAsHtml(page, runFolderPath, htmlFilename);
+    htmlTimer.end();
 
     // Step 7: Save data to database
     if (dbConnected) {
@@ -227,7 +228,7 @@ async function scrapeSummaryReport(options = {}) {
       dateFolderName,
       runFolderName,
       jsonFilename,
-      pdfFilename
+      htmlFilename
     );
 
     // Step 9: Upload to B2 if enabled
@@ -264,7 +265,7 @@ async function scrapeSummaryReport(options = {}) {
         status: "success",
 
         jsonFilename,
-        pdfFilename,
+        pdfFilename: htmlFilename, // Store HTML filename in pdfFilename field
         folderPath: runFolderPath,
         b2Uploaded: uploadResult?.success || false,
         b2Prefix: uploadResult?.success
@@ -283,7 +284,7 @@ async function scrapeSummaryReport(options = {}) {
     return {
       success: true,
       folder: `${dateFolderName}/${runFolderName}`,
-      files: { json: jsonFilename, pdf: pdfFilename },
+      files: { json: jsonFilename, html: htmlFilename },
       upload: uploadResult,
     };
   } catch (error) {
