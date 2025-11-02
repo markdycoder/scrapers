@@ -233,15 +233,14 @@ function printSuccessSummary(
 }
 
 /**
- * Generate B2 folder path in format: YYYY-MM/YYYY-MM-DD/5mins/{scraperType}/
+ * Generate B2 folder path in format: YYYY/MM/DD/1m/{scraperType}/
  * @param {string} dateString - Date string in YYYY-MM-DD format
  * @param {string} scraperType - Type of scraper (e.g., "summary", "member", "betlist")
  * @returns {string} B2 folder path
  */
 function generateB2FolderPath(dateString, scraperType) {
-  const yearMonth = dateString.substring(0, 7); // YYYY-MM
-  const fullDate = dateString; // YYYY-MM-DD
-  return `${yearMonth}/${fullDate}/5mins/${scraperType}/`;
+  const [year, month, day] = dateString.split("-");
+  return `${year}/${month}/${day}/1m/${scraperType}/`;
 }
 
 module.exports = {

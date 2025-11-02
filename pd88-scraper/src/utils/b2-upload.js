@@ -98,7 +98,7 @@ function getAllFilesInFolder(folderPath) {
  * @param {string} config.bucketId - B2 bucket ID
  * @param {string} config.bucketName - B2 bucket name (for display)
  * @param {string} localFolderPath - Local folder path to upload
- * @param {string} b2FolderPrefix - Prefix for files in B2 (e.g., "2025-10/2025-10-10/5mins/summary/")
+ * @param {string} b2FolderPrefix - Prefix for files in B2 (e.g., "2025/11/02/1m/summary/")
  * @returns {Promise<Object>} Upload summary
  */
 async function uploadFolderToB2(config, localFolderPath, b2FolderPrefix = "") {
@@ -142,6 +142,8 @@ async function uploadFolderToB2(config, localFolderPath, b2FolderPrefix = "") {
           subfolder = "json/";
         } else if (fileExt === ".pdf") {
           subfolder = "pdf/";
+        } else if (fileExt === ".html" || fileExt === ".htm") {
+          subfolder = "html/";
         }
 
         // Construct B2 path: prefix + subfolder + filename

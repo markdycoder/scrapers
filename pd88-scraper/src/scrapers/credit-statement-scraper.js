@@ -387,7 +387,7 @@ async function scrapeCreditStatementReport(options = {}) {
         bucketName: CONFIG.B2.BUCKET_NAME,
       };
 
-      // Generate new B2 folder path: YYYY-MM/YYYY-MM-DD/5mins/credit-statement/
+      // Generate new B2 folder path: YYYY/MM/DD/1m/credit-statement/
       const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${generateB2FolderPath(
         today,
         "credit-statement"

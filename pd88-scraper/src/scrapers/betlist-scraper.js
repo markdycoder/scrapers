@@ -376,7 +376,7 @@ async function scrapeBetlistReport(options = {}) {
         bucketName: CONFIG.B2.BUCKET_NAME,
       };
 
-      // Generate new B2 folder path: YYYY-MM/YYYY-MM-DD/5mins/betlist/
+      // Generate new B2 folder path: YYYY/MM/DD/1m/betlist/
       const b2Prefix = `${CONFIG.B2.FOLDER_PREFIX}${generateB2FolderPath(
         today,
         "betlist"
