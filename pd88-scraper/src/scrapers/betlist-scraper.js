@@ -8,7 +8,7 @@ const {
 const {
   generateTimestamp,
   getTodayDate,
-  get5MinuteInterval,
+  getMinuteInterval,
   printSeparator,
   createFolderStructure,
   saveJsonData,
@@ -203,10 +203,10 @@ async function scrapeBetlistReport(options = {}) {
     }
 
     const runTimestamp = generateTimestamp();
-    const interval = get5MinuteInterval();
+    const interval = getMinuteInterval();
     runId = runTimestamp;
     console.log(`⏰ Run timestamp: ${runTimestamp}`);
-    console.log(`📊 5-minute interval: ${interval} of 288`);
+    console.log(`📊 1-minute interval: ${interval} of 1439`);
 
     // Insert initial scrape run record
     if (dbConnected) {
@@ -214,7 +214,7 @@ async function scrapeBetlistReport(options = {}) {
         runId: runTimestamp,
         scrapeType: "betlist",
         scrapeDate: today,
-        scrape5mNumber: parseInt(interval),
+        scrapeIntervalNumber: parseInt(interval),
         status: "pending",
         startedAt: new Date().toISOString(),
       });
@@ -393,7 +393,7 @@ async function scrapeBetlistReport(options = {}) {
         runId: runTimestamp,
         scrapeType: "betlist",
         scrapeDate: today,
-        scrape5mNumber: parseInt(interval),
+        scrapeIntervalNumber: parseInt(interval),
         status: "success",
         jsonFilename,
         pdfFilename: htmlFilename, // Store HTML filename in pdfFilename field

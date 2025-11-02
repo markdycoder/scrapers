@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-**Production web scraping system** for PD888 betting platform. Runs scheduled data collection across 4 scrapers (Summary, Member, Betlist, Credit Statement) using Playwright browser automation. Stores results in JSON/PDF files and PostgreSQL database. Optional Backblaze B2 cloud backup. Production scheduler runs on 5-minute intervals via node-cron.
+**Production web scraping system** for PD888 betting platform. Runs scheduled data collection across 4 scrapers (Summary, Member, Betlist, Credit Statement) using Playwright browser automation. Stores results in JSON/PDF files and PostgreSQL database. Optional Backblaze B2 cloud backup (disabled by default). Production scheduler runs **every 1 minute** via node-cron.
 
-**Performance**: Parallel execution mode (v2.0+) runs all scrapers simultaneously in multiple tabs within single browser session for 2-3x speed improvement (~60s vs ~120-180s).
+**Performance**: Parallel execution mode (v2.0+) runs all scrapers simultaneously in multiple tabs within single browser session for 2-3x speed improvement (~25-30s execution time).
 
 ## Architecture
 
@@ -24,7 +24,7 @@ src/
 │   └── other-scraper.js  → Template for new scrapers
 └── utils/
     ├── browser.js        → launchBrowser, performLogin, fetchApiData
-    ├── file.js           → generateTimestamp, get5MinuteInterval, save functions
+    ├── file.js           → generateTimestamp, getMinuteInterval, save functions
     ├── logger.js         → createTimer, logInfo/Success/Error/Warning
     ├── html-parser.js    → parseMemberLink, parseDateTime, stripHtmlTags
     ├── db-operations.js  → insertScrapeRun, bulk insert functions
@@ -39,7 +39,7 @@ src/
 1. Test DB connection with `testConnection()` (gracefully degrades if unavailable)
 2. Launch browser and login via `performLogin(page)` OR use shared session (parallel mode)
 3. Navigate to target page and fetch API data via `fetchApiData(page, url, requestBody)`
-4. Save to timestamped folders: `{scraper}-YYYY-MM-DD/{scraper}-TIMESTAMP_{5M_NUMBER}/`
+4. Save to timestamped folders: `{scraper}-YYYY-MM-DD/{scraper}-TIMESTAMP_{INTERVAL_NUMBER}/`
 5. Insert data to database via `db-operations.js` bulk insert functions in transaction
 6. Upload to Backblaze B2 if `B2_UPLOAD_ENABLED=true` (disabled by default)
 7. Return success result object
@@ -55,18 +55,18 @@ src/
 
 - **scrape_runs** (parent): Tracks each scrape execution
 
-  - Columns: `run_id` (PK), `scrape_type` (enum: 'summary'|'member'|'betlist'|'credit-statement'), `scrape_date`, `scrape_5m_number` (0-287), `status` (enum: 'pending'|'running'|'completed'|'failed'), `started_at`, `completed_at`
-  - **Critical**: `scrape_5m_number` exists ONLY here (normalized in migration 008)
+  - Columns: `run_id` (PK), `scrape_type` (enum: 'summary'|'member'|'betlist'|'credit-statement'), `scrape_date`, `scrape_interval_number` (0-1439), `status` (enum: 'pending'|'running'|'completed'|'failed'), `started_at`, `completed_at`
+  - **Critical**: `scrape_interval_number` exists ONLY here (normalized in migration 008, converted to 1-min in migration 012)
 
 - **Child tables** (all reference `scrape_run_id` with CASCADE delete):
   - `summary_transaction`, `summary_bonus`, `summary_winlose`
   - `members`, `betlist`, `credit_statements`
 
-**5-Minute Interval System**:
+**1-Minute Interval System**:
 
-- Calculated via `get5MinuteInterval()` in `src/utils/file.js`
-- Values: 0-287 per day (0=00:00-00:04, 1=00:05-00:09, ..., 287=23:55-23:59)
-- Formula: `Math.floor((hours * 60 + minutes) / 5)`
+- Calculated via `getMinuteInterval()` in `src/utils/file.js`
+- Values: 0-1439 per day (0=00:00, 1=00:01, ..., 1439=23:59)
+- Formula: `hours * 60 + minutes`
 - Only stored in `scrape_runs` table, joined for child table queries
 
 **Duplicate Prevention**:
@@ -319,8 +319,8 @@ logWarning("Warning message");
 
 ### File Naming
 
-- **Folders**: `{scraper-type}-YYYY-MM-DD/{scraper-type}-TIMESTAMP_{5M_NUMBER}/`
-  - Example: `summary-2025-11-02/summary-2025-11-02T09-35-00-123Z_193/`
+- **Folders**: `{scraper-type}-YYYY-MM-DD/{scraper-type}-TIMESTAMP_{INTERVAL_NUMBER}/`
+  - Example: `summary-2025-11-02/summary-2025-11-02T09-35-00-123Z_0575/`
 - **Timestamps**: ISO format with colons → hyphens (e.g., `2025-11-02T09-35-00-123Z`)
 - **Files**: `{scraper-name}-{timestamp}.{json|pdf}`
 
@@ -358,6 +358,7 @@ logWarning("Warning message");
 - 009: Added `credit_statements` table (21 columns with member extraction)
 - 010: Added 'credit-statement' to scrape_type enum constraint
 - 011: Added composite UNIQUE constraint on betlist `(bet_datetime, reference_number, member_username)`
+- 012: Converted to 1-minute intervals - renamed `scrape_5m_number` → `scrape_interval_number`, updated constraint to 0-1439
 
 **Running**:
 
@@ -399,7 +400,7 @@ B2_UPLOAD_ENABLED=true
 
 ## Critical Notes
 
-1. **5-Minute Interval System**: Scheduler runs at :00, :05, :10, :15, :20, :25, :30, :35, :40, :45, :50, :55. Each run gets unique `scrape_5m_number` (0-287 calculated by `get5MinuteInterval()`)
+1. **1-Minute Interval System**: Scheduler runs every minute. Each run gets unique `scrape_interval_number` (0-1439 calculated by `getMinuteInterval()`)
 
 2. **Database Connection Pooling**: Use `pool` from `src/config/database.js`, always release clients in `finally` blocks. Max 10 clients, 60s timeout for cloud DBs.
 

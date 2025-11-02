@@ -31,7 +31,7 @@ const {
 } = require("./src/utils/logger");
 
 /**
- * Calculate the next 5-minute mark from current time
+ * Calculate the next 1-minute mark from current time
  * @returns {string} Next run time in HH:MM format
  */
 function getNextRunTime() {
@@ -39,8 +39,8 @@ function getNextRunTime() {
   const minutes = now.getMinutes();
   const hours = now.getHours();
 
-  // Find next 5-minute mark
-  const nextMinute = Math.ceil(minutes / 5) * 5;
+  // Find next 1-minute mark
+  const nextMinute = minutes + 1;
 
   let nextHour = hours;
   let adjustedMinute = nextMinute;
@@ -60,11 +60,9 @@ function getNextRunTime() {
 
 logSeparator("🕐 Scheduler Started");
 logInfo("📅 Configured schedule:");
-logInfo(
-  "   - All scrapers run in PARALLEL at 5-minute marks (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)"
-);
+logInfo("   - All scrapers run in PARALLEL every 1 minute");
 logInfo("   - Using single browser with multiple tabs for better performance");
-logInfo("   - Order: All scrapers execute simultaneously");
+logInfo("   - Average execution time: 25-30 seconds");
 logInfo(`📝 Log file: ${getLogFilePath()}`);
 logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
 logInfo("\n⌨️  Press Ctrl+C to stop the scheduler");
@@ -73,8 +71,8 @@ logSeparator();
 // Clean up old logs on startup (keep last 30 days)
 cleanupOldLogs(30);
 
-// Run all scrapers in parallel at exact 5-minute intervals (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)
-cron.schedule("0,5,10,15,20,25,30,35,40,45,50,55 * * * *", async () => {
+// Run all scrapers in parallel every 1 minute
+cron.schedule("* * * * *", async () => {
   logSeparator("⏰ Scheduled Job Triggered: All Scrapers (Parallel)");
 
   const batchTimer = createTimer("Complete Parallel Batch");

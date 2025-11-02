@@ -27,7 +27,7 @@ async function insertScrapeRun(runData) {
     runId,
     scrapeType,
     scrapeDate,
-    scrape5mNumber = null,
+    scrapeIntervalNumber = null,
     status = "pending",
     jsonFilename = null,
     pdfFilename = null,
@@ -41,14 +41,14 @@ async function insertScrapeRun(runData) {
 
   const sql = `
     INSERT INTO scrape_runs (
-      run_id, scrape_type, scrape_date, scrape_5m_number, status,
+      run_id, scrape_type, scrape_date, scrape_interval_number, status,
       json_filename, pdf_filename, folder_path,
       b2_uploaded, b2_prefix, error_message,
       started_at, completed_at
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     ON CONFLICT (run_id) DO UPDATE SET
       status = EXCLUDED.status,
-      scrape_5m_number = EXCLUDED.scrape_5m_number,
+      scrape_interval_number = EXCLUDED.scrape_interval_number,
       json_filename = EXCLUDED.json_filename,
       pdf_filename = EXCLUDED.pdf_filename,
       folder_path = EXCLUDED.folder_path,
@@ -64,7 +64,7 @@ async function insertScrapeRun(runData) {
     runId,
     scrapeType,
     scrapeDate,
-    scrape5mNumber,
+    scrapeIntervalNumber,
     status,
     jsonFilename,
     pdfFilename,
