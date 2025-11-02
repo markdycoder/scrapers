@@ -18,7 +18,7 @@ module.exports = {
       exec_mode: "fork", // Use 'fork' mode for single instance
       autorestart: true, // Auto-restart if crashes
       watch: false, // Don't watch for file changes in production
-      max_memory_restart: "1G", // Restart if memory exceeds 1GB (increased for Playwright + 4 scrapers)
+      max_memory_restart: "1.5G", // Restart if memory exceeds 1.5GB (increased for persistent browser + 4 parallel scrapers)
 
       // Environment variables
       env: {
@@ -43,7 +43,7 @@ module.exports = {
       log_rotate_interval: "1d", // Rotate daily
 
       // Auto-restart settings
-      min_uptime: "30s", // Min uptime before considering it started (increased for browser startup)
+      min_uptime: "60s", // Min uptime before considering it started (increased for browser startup + session load)
       max_restarts: 10, // Max restarts within restart_delay
       restart_delay: 5000, // Delay between restarts (5s)
 
