@@ -60,12 +60,21 @@ async function runScraper(scraperName) {
 
 /**
  * Run all scrapers in parallel using multiple tabs in a single browser
- * @returns {Promise<Object>} Results from all scrapers
+ * @param {Browser} existingBrowser - Optional existing browser instance
+ * @param {BrowserContext} existingContext - Optional existing browser context
+ * @returns {Promise<Object>} Results from all scrapers (includes browser and context for reuse)
  */
-async function runAllScrapersParallel() {
+async function runAllScrapersParallel(
+  existingBrowser = null,
+  existingContext = null
+) {
   console.log("\n" + "=".repeat(60));
   console.log("🚀 Starting ALL scrapers in PARALLEL...");
-  console.log("💡 Using single browser with multiple tabs");
+  if (existingBrowser) {
+    console.log("♻️  Reusing existing browser session");
+  } else {
+    console.log("💡 Creating new browser with session persistence");
+  }
   console.log("=".repeat(60) + "\n");
 
   // Define scraper configurations
@@ -79,8 +88,12 @@ async function runAllScrapersParallel() {
     },
   ];
 
-  // Run all scrapers in parallel
-  const results = await runScrapersInParallel(scraperConfigs);
+  // Run all scrapers in parallel, passing existing browser/context if available
+  const results = await runScrapersInParallel(
+    scraperConfigs,
+    existingBrowser,
+    existingContext
+  );
 
   return results;
 }
