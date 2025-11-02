@@ -16,7 +16,7 @@ const {
   printSeparator,
   createFolderStructure,
   saveJsonData,
-  capturePdfScreenshot,
+  savePageAsHtml,
   printSuccessSummary,
   generateB2FolderPath,
 } = require("../utils/file");
@@ -191,7 +191,7 @@ async function scrapeCreditStatementReport(options = {}) {
       printSeparator();
       console.log("🗄️  Testing database connection...");
       dbConnected = await testConnection();
-    if (!dbConnected) {
+      if (!dbConnected) {
         console.log(
           "⚠️  Warning: Database connection failed. Will continue without DB save."
         );
@@ -251,42 +251,41 @@ async function scrapeCreditStatementReport(options = {}) {
     await navigateToPage(page, CREDIT_STATEMENT_URL);
     navTimer.end();
 
-    // Wait additional time for JavaScript to fully execute and set CSRF token
-    console.log("⏳ Waiting for page JavaScript to fully load...");
-    await page.waitForTimeout(2000);
+    // Wait for page to load
+    await page.waitForTimeout(1000);
 
-    // Step 3.5: Set the datetime range in the UI to match our API request
-    console.log("📅 Setting datetime range in UI to match API request...");
+    // Step 3.5: Set date to today and trigger search
+    console.log("📅 Setting date filter to today...");
     try {
-      // The page uses EasyUI datetimebox components
-      // Adjust selector IDs based on actual page structure
-      await page.evaluate(
-        (dates) => {
-          // Set created_from using EasyUI datetimebox API
-          if (typeof $ !== "undefined" && $("#created_from").length) {
-            $("#created_from").datetimebox("setValue", dates.from);
-          } else if (typeof $ !== "undefined" && $("#rngdate_from").length) {
-            $("#rngdate_from").datetimebox("setValue", dates.from);
-          }
+      // Click the "Today" shortcut button if available
+      const todayClicked = await page.evaluate(() => {
+        const buttons = Array.from(
+          document.querySelectorAll("button, a, span")
+        );
+        const todayBtn = buttons.find(
+          (btn) =>
+            btn.textContent?.trim().toLowerCase() === "today" ||
+            btn.textContent?.trim().toLowerCase() === "本日" ||
+            btn.textContent?.trim() === "今日"
+        );
+        if (todayBtn && typeof todayBtn.click === "function") {
+          todayBtn.click();
+          return true;
+        }
+        return false;
+      });
 
-          // Set created_to using EasyUI datetimebox API
-          if (typeof $ !== "undefined" && $("#created_to").length) {
-            $("#created_to").datetimebox("setValue", dates.to);
-          } else if (typeof $ !== "undefined" && $("#rngdate_to").length) {
-            $("#rngdate_to").datetimebox("setValue", dates.to);
-          }
-        },
-        { from: dateTimeFrom, to: dateTimeTo }
-      );
+      if (todayClicked) {
+        console.log("     ✅ Clicked 'Today' button");
+        await page.waitForTimeout(500);
+      } else {
+        console.log(
+          "     ℹ️  'Today' button not found, using current date range"
+        );
+      }
 
-      console.log(`     ✅ Set created_from to: ${dateTimeFrom}`);
-      console.log(`     ✅ Set created_to to: ${dateTimeTo}`);
-
-      // Wait a moment for the UI to update
-      await page.waitForTimeout(500);
-
-      // Click the search button to reload the table with new datetime range
-      console.log("🔍 Clicking search button to reload data...");
+      // Click search button to apply filters
+      console.log("🔍 Clicking search button...");
       const searchButtonClicked = await page.evaluate(() => {
         const searchBtn = document.querySelector("#searchBtn");
         if (searchBtn) {
@@ -297,19 +296,17 @@ async function scrapeCreditStatementReport(options = {}) {
       });
 
       if (searchButtonClicked) {
-        console.log(`     ✅ Search button clicked`);
-        // Wait for the table to reload with new data
-        await page.waitForTimeout(2000);
+        console.log("     ✅ Search button clicked");
+        await page.waitForTimeout(2000); // Wait for data to load
       } else {
-        console.log(`     ⚠️  Search button not found`);
+        console.log("     ⚠️  Search button not found");
       }
     } catch (error) {
-      console.log(`     ⚠️  Could not set datetime inputs: ${error.message}`);
+      console.log(`     ⚠️  Error with date filter: ${error.message}`);
     }
 
     printSeparator();
-    console.log("📸 Capturing data and screenshot from same page load");
-    console.log("🎯 Objective: Match PDF with API data perfectly");
+    console.log("📸 Fetching API data and capturing page");
 
     // Step 4: Fetch credit statement data
     const apiTimer = createTimer("API Data Fetching");
@@ -325,12 +322,12 @@ async function scrapeCreditStatementReport(options = {}) {
     const jsonFilename = `credit-statement-${today}-${runTimestamp}_${interval}.json`;
     saveJsonData(creditStatementData, runFolderPath, jsonFilename);
 
-    // Step 6: Capture PDF screenshot
-    const pdfTimer = createTimer("PDF Screenshot");
-    pdfTimer.start();
-    const pdfFilename = `credit-statement-${today}-${runTimestamp}_${interval}.pdf`;
-    await capturePdfScreenshot(page, runFolderPath, pdfFilename);
-    pdfTimer.end();
+    // Step 6: Capture HTML page
+    const htmlTimer = createTimer("HTML Page Save");
+    htmlTimer.start();
+    const htmlFilename = `credit-statement-${today}-${runTimestamp}_${interval}.html`;
+    await savePageAsHtml(page, runFolderPath, htmlFilename);
+    htmlTimer.end();
 
     // Step 7: Save data to database
     if (dbConnected) {
@@ -374,7 +371,7 @@ async function scrapeCreditStatementReport(options = {}) {
       dateFolderName,
       runFolderName,
       jsonFilename,
-      pdfFilename
+      htmlFilename
     );
 
     // Step 9: Upload to B2 if enabled
@@ -410,7 +407,7 @@ async function scrapeCreditStatementReport(options = {}) {
         scrape5mNumber: parseInt(interval),
         status: "success",
         jsonFilename,
-        pdfFilename,
+        pdfFilename: htmlFilename, // Store HTML filename in pdfFilename field
         folderPath: runFolderPath,
         b2Uploaded: uploadResult?.success || false,
         b2Prefix: uploadResult?.success
@@ -429,7 +426,7 @@ async function scrapeCreditStatementReport(options = {}) {
     return {
       success: true,
       folder: `${dateFolderName}/${runFolderName}`,
-      files: { json: jsonFilename, pdf: pdfFilename },
+      files: { json: jsonFilename, html: htmlFilename },
       upload: uploadResult,
     };
   } catch (error) {

@@ -12,7 +12,7 @@ const {
   printSeparator,
   createFolderStructure,
   saveJsonData,
-  capturePdfScreenshot,
+  savePageAsHtml,
   printSuccessSummary,
   generateB2FolderPath,
 } = require("../utils/file");
@@ -246,33 +246,36 @@ async function scrapeMemberReport(options = {}) {
     await navigateToPage(page, MEMBER_URL);
     navTimer.end();
 
-    // Wait additional time for JavaScript to fully execute and set CSRF token
-    console.log("⏳ Waiting for page JavaScript to fully load...");
-    await page.waitForTimeout(2000);
+    // Wait for page to load
+    await page.waitForTimeout(1000);
 
-    // Step 3.5: Set the date range in the UI to match our API request
-    console.log("📅 Setting date range in UI to match API request...");
+    // Step 3.5: Click Today button (+0D) and trigger search
+    console.log("📅 Clicking 'Today' (+0D) button...");
     try {
-      // The page uses EasyUI datebox components with IDs: rngdate_from and rngdate_to
-      await page.evaluate((dateValue) => {
-        // Set date_from using EasyUI datebox API
-        if (typeof $ !== "undefined" && $("#rngdate_from").length) {
-          $("#rngdate_from").datebox("setValue", dateValue);
+      const todayClicked = await page.evaluate(() => {
+        // Find the +0D link that calls doChangeDate
+        const links = Array.from(document.querySelectorAll("a"));
+        const todayLink = links.find(
+          (link) =>
+            link.textContent?.trim() === "+0D" &&
+            link.getAttribute("onclick")?.includes("doChangeDate")
+        );
+        if (todayLink) {
+          todayLink.click();
+          return true;
         }
-        // Set date_to using EasyUI datebox API
-        if (typeof $ !== "undefined" && $("#rngdate_to").length) {
-          $("#rngdate_to").datebox("setValue", dateValue);
-        }
-      }, today);
+        return false;
+      });
 
-      console.log(`     ✅ Set date_from to: ${today}`);
-      console.log(`     ✅ Set date_to to: ${today}`);
+      if (todayClicked) {
+        console.log("     ✅ Clicked '+0D' button");
+        await page.waitForTimeout(500);
+      } else {
+        console.log("     ⚠️  '+0D' button not found");
+      }
 
-      // Wait a moment for the UI to update
-      await page.waitForTimeout(500);
-
-      // Click the search button to reload the table with new date range
-      console.log("🔍 Clicking search button to reload data...");
+      // Click search button to apply filters
+      console.log("🔍 Clicking search button...");
       const searchButtonClicked = await page.evaluate(() => {
         const searchBtn = document.querySelector("#searchBtn");
         if (searchBtn) {
@@ -283,19 +286,17 @@ async function scrapeMemberReport(options = {}) {
       });
 
       if (searchButtonClicked) {
-        console.log(`     ✅ Search button clicked`);
-        // Wait for the table to reload with new data
-        await page.waitForTimeout(2000);
+        console.log("     ✅ Search button clicked");
+        await page.waitForTimeout(2000); // Wait for data to load
       } else {
-        console.log(`     ⚠️  Search button not found`);
+        console.log("     ⚠️  Search button not found");
       }
     } catch (error) {
-      console.log(`     ⚠️  Could not set date inputs: ${error.message}`);
+      console.log(`     ⚠️  Error with date filter: ${error.message}`);
     }
 
     printSeparator();
-    console.log("📸 Capturing data and screenshot from same page load");
-    console.log("🎯 Objective: Match PDF with API data perfectly");
+    console.log("📸 Fetching API data and capturing page");
 
     // Step 4: Fetch member data
     const apiTimer = createTimer("API Data Fetching");
@@ -307,12 +308,12 @@ async function scrapeMemberReport(options = {}) {
     const jsonFilename = `member-${today}-${runTimestamp}_${interval}.json`;
     saveJsonData(memberData, runFolderPath, jsonFilename);
 
-    // Step 6: Capture PDF screenshot
-    const pdfTimer = createTimer("PDF Screenshot");
-    pdfTimer.start();
-    const pdfFilename = `member-${today}-${runTimestamp}_${interval}.pdf`;
-    await capturePdfScreenshot(page, runFolderPath, pdfFilename);
-    pdfTimer.end();
+    // Step 6: Capture HTML page
+    const htmlTimer = createTimer("HTML Page Save");
+    htmlTimer.start();
+    const htmlFilename = `member-${today}-${runTimestamp}_${interval}.html`;
+    await savePageAsHtml(page, runFolderPath, htmlFilename);
+    htmlTimer.end();
 
     // Step 7: Save data to database
     if (dbConnected) {
@@ -346,7 +347,7 @@ async function scrapeMemberReport(options = {}) {
       dateFolderName,
       runFolderName,
       jsonFilename,
-      pdfFilename
+      htmlFilename
     );
 
     // Step 9: Upload to B2 if enabled
@@ -382,7 +383,7 @@ async function scrapeMemberReport(options = {}) {
         scrape5mNumber: parseInt(interval),
         status: "success",
         jsonFilename,
-        pdfFilename,
+        pdfFilename: htmlFilename, // Store HTML filename in pdfFilename field
         folderPath: runFolderPath,
         b2Uploaded: uploadResult?.success || false,
         b2Prefix: uploadResult?.success
@@ -398,7 +399,7 @@ async function scrapeMemberReport(options = {}) {
     return {
       success: true,
       folder: `${dateFolderName}/${runFolderName}`,
-      files: { json: jsonFilename, pdf: pdfFilename },
+      files: { json: jsonFilename, html: htmlFilename },
       upload: uploadResult,
     };
   } catch (error) {
