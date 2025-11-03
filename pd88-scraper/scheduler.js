@@ -29,6 +29,7 @@ const {
   cleanupOldLogs,
   formatDuration,
 } = require("./src/utils/logger");
+const { clearSession } = require("./src/utils/session-manager");
 
 // Global variables to keep browser and context alive between runs
 let persistentBrowser = null;
@@ -110,6 +111,8 @@ cron.schedule("* * * * *", async () => {
     );
 
     // Update persistent references for next run
+    // If results return null browser/context (session expired), they will be null
+    // and next run will create fresh browser
     persistentBrowser = results.browser;
     persistentContext = results.context;
 
@@ -123,18 +126,46 @@ cron.schedule("* * * * *", async () => {
     batchTimer.end();
     logError("Parallel batch execution failed", error);
 
-    // On error, clear persistent browser to force fresh start next time
+    // Check if error is browser/context closure or session-related
+    const isBrowserError =
+      error.message &&
+      (error.message.includes("browser has been closed") ||
+        error.message.includes("context has been closed") ||
+        error.message.includes(
+          "Target page, context or browser has been closed"
+        ) ||
+        error.message.includes("Browser disconnected"));
+
+    const isSessionError =
+      error.message &&
+      (error.message.includes("SESSION_EXPIRED") ||
+        error.message.includes("button not found") ||
+        error.message.includes("redirected to login"));
+
+    if (isBrowserError || isSessionError) {
+      logInfo("🔄 Browser/Session error detected - clearing saved session...");
+      clearSession();
+    }
+
+    // Close browser completely to force fresh start
     if (persistentBrowser) {
       try {
-        await persistentBrowser.close();
+        if (persistentBrowser.isConnected()) {
+          logInfo("🔒 Closing browser...");
+          await persistentBrowser.close();
+          logSuccess("✅ Browser closed successfully");
+        } else {
+          logInfo("ℹ️  Browser already disconnected");
+        }
       } catch (closeError) {
-        // Ignore close errors
+        logError("⚠️  Error closing browser (ignoring)", closeError);
       }
     }
     persistentBrowser = null;
     persistentContext = null;
 
-    logInfo("🔄 Browser reset, will create fresh instance on next run");
+    logInfo("🔄 Browser and session reset");
+    logInfo("⏭️  Next run will perform fresh login");
     logInfo(`⏰ Next scheduled run: ${getNextRunTime()}`);
     logSeparator();
   }

@@ -246,27 +246,53 @@ async function scrapeBetlistReport(options = {}) {
     await navigateToPage(page, BETLIST_URL);
     navTimer.end();
 
-    // Wait for page to load
-    await page.waitForTimeout(1000);
+    // Wait for page JavaScript to fully render UI elements
+    console.log("⏳ Waiting for page elements to load...");
+    await page.waitForTimeout(3000); // Increased from 1000ms to 3000ms
 
     // Step 3.5: Set date to today and trigger search
     console.log("📅 Setting date filter to today...");
     try {
       // Click the "Today" shortcut button if available
       const todayClicked = await page.evaluate(() => {
-        const buttons = Array.from(
+        // Debug: Log all available buttons
+        const allButtons = Array.from(
           document.querySelectorAll("button, a, span")
         );
+        const buttonTexts = allButtons
+          .map((btn) => btn.textContent?.trim())
+          .filter((text) => text && text.length < 20)
+          .slice(0, 20); // First 20 buttons
+        console.log("Available buttons:", buttonTexts.join(", "));
+
+        // Try to find +0D button (like member scraper)
+        const buttons = Array.from(document.querySelectorAll("a"));
         const todayBtn = buttons.find(
+          (link) =>
+            link.textContent?.trim() === "+0D" &&
+            link.getAttribute("onclick")?.includes("doChangeDate")
+        );
+
+        if (todayBtn && typeof todayBtn.click === "function") {
+          todayBtn.click();
+          return true;
+        }
+
+        // Fallback: Try other "today" text variations
+        const buttons2 = Array.from(
+          document.querySelectorAll("button, a, span")
+        );
+        const todayBtn2 = buttons2.find(
           (btn) =>
             btn.textContent?.trim().toLowerCase() === "today" ||
             btn.textContent?.trim().toLowerCase() === "本日" ||
             btn.textContent?.trim() === "今日"
         );
-        if (todayBtn && typeof todayBtn.click === "function") {
-          todayBtn.click();
+        if (todayBtn2 && typeof todayBtn2.click === "function") {
+          todayBtn2.click();
           return true;
         }
+
         return false;
       });
 
@@ -274,8 +300,9 @@ async function scrapeBetlistReport(options = {}) {
         console.log("     ✅ Clicked 'Today' button");
         await page.waitForTimeout(500);
       } else {
-        console.log(
-          "     ℹ️  'Today' button not found, using current date range"
+        console.log("     ❌ 'Today' button not found - SESSION EXPIRED");
+        throw new Error(
+          "SESSION_EXPIRED: 'Today' button not found. Session may have expired."
         );
       }
 
@@ -294,9 +321,17 @@ async function scrapeBetlistReport(options = {}) {
         console.log("     ✅ Search button clicked");
         await page.waitForTimeout(2000); // Wait for data to load
       } else {
-        console.log("     ⚠️  Search button not found");
+        console.log("     ❌ Search button not found - SESSION EXPIRED");
+        throw new Error(
+          "SESSION_EXPIRED: Search button not found. Session may have expired."
+        );
       }
     } catch (error) {
+      // Re-throw SESSION_EXPIRED errors to stop execution
+      if (error.message && error.message.includes("SESSION_EXPIRED")) {
+        console.log(`     ⚠️  ${error.message}`);
+        throw error; // Stop scraper immediately
+      }
       console.log(`     ⚠️  Error with date filter: ${error.message}`);
     }
 

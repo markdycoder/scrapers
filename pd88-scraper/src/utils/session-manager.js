@@ -170,6 +170,29 @@ async function verifySession(page, testUrl) {
 }
 
 /**
+ * Verify page elements are loaded (detect session expiry during scraping)
+ * @param {Page} page - Playwright page instance
+ * @param {Array<string>} selectors - CSS selectors to check for
+ * @param {number} timeout - Timeout in milliseconds (default: 5000)
+ * @returns {Promise<boolean>} True if all elements found
+ */
+async function verifyPageElements(page, selectors = [], timeout = 5000) {
+  try {
+    for (const selector of selectors) {
+      const count = await page.locator(selector).count({ timeout });
+      if (count === 0) {
+        console.log(`⚠️  Required element not found: ${selector}`);
+        return false;
+      }
+    }
+    return true;
+  } catch (error) {
+    console.error(`❌ Element verification failed: ${error.message}`);
+    return false;
+  }
+}
+
+/**
  * Get session age in minutes
  * @returns {number|null} Age in minutes, or null if no session
  */
@@ -194,6 +217,7 @@ module.exports = {
   isSessionValid,
   clearSession,
   verifySession,
+  verifyPageElements,
   getSessionAge,
   SESSION_TIMEOUT,
 };

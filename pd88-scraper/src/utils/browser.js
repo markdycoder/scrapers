@@ -26,11 +26,14 @@ async function performLogin(page) {
 
   console.log("👆 Clicking login button...");
 
-  // Wait for navigation after login
+  // Wait for navigation after login (use 'load' instead of 'networkidle' to avoid timeout on dashboard)
   await Promise.all([
-    page.waitForNavigation({ waitUntil: "networkidle" }),
+    page.waitForNavigation({ waitUntil: "load", timeout: 15000 }),
     page.click('button[type="submit"]'),
   ]);
+
+  // Additional wait for dashboard to render
+  await page.waitForTimeout(2000);
 
   console.log(`✅ Logged in successfully! Current URL: ${page.url()}`);
 }
@@ -102,9 +105,38 @@ async function fetchApiData(page, apiUrl, requestBody) {
   return apiResponse;
 }
 
+/**
+ * Check if page shows signs of session expiry
+ * @param {Page} page - Playwright page instance
+ * @returns {Promise<boolean>} True if session appears expired
+ */
+async function isSessionExpired(page) {
+  try {
+    // Check if redirected to login page
+    const currentUrl = page.url();
+    if (currentUrl.includes("/login")) {
+      console.log("⚠️  Detected redirect to login page");
+      return true;
+    }
+
+    // Check if login form exists
+    const hasLoginForm = await page.locator('input[name="username"]').count();
+    if (hasLoginForm > 0) {
+      console.log("⚠️  Detected login form on page");
+      return true;
+    }
+
+    return false;
+  } catch (error) {
+    console.error("❌ Error checking session:", error.message);
+    return false;
+  }
+}
+
 module.exports = {
   launchBrowser,
   performLogin,
   navigateToPage,
   fetchApiData,
+  isSessionExpired,
 };

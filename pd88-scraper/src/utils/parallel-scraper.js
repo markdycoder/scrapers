@@ -3,8 +3,14 @@
  * Manages multiple scraper tabs in a single browser session for faster execution
  */
 
-const { launchBrowser, performLogin } = require("./browser");
-const { createTimer, logInfo, logSuccess, logError } = require("./logger");
+const { launchBrowser, performLogin, isSessionExpired } = require("./browser");
+const {
+  createTimer,
+  logInfo,
+  logSuccess,
+  logError,
+  logWarn,
+} = require("./logger");
 const { testConnection } = require("../config/database");
 const {
   saveCookies,
@@ -14,6 +20,7 @@ const {
   clearSession,
   getSessionAge,
 } = require("./session-manager");
+const { handleSessionExpiry } = require("./session-recovery");
 const { CONFIG } = require("../config");
 
 /**
@@ -59,24 +66,42 @@ async function runScrapersInParallel(
     }
 
     // Check if we need to create a new browser
-    if (!browser) {
+    // Validate that browser is connected before reusing
+    if (!browser || !browser.isConnected()) {
+      if (browser && !browser.isConnected()) {
+        logInfo("⚠️  Previous browser is disconnected, creating new one");
+      }
       const browserTimer = createTimer("Browser Launch");
       browserTimer.start();
       browser = await launchBrowser();
       createdNewBrowser = true;
       browserTimer.end();
       logSuccess("Browser launched successfully");
+
+      // If browser was recreated, context must also be recreated
+      context = null;
     } else {
       logInfo("♻️  Reusing existing browser instance");
     }
 
     // Create or reuse browser context
+    // Validate context is still usable before reusing
     if (!context) {
       context = await browser.newContext();
       logInfo("📋 Created new browser context");
       needsLogin = true;
     } else {
-      logInfo("♻️  Reusing existing browser context");
+      // Verify context is still valid by trying to use it
+      try {
+        // Test if context is usable (this will throw if context is closed)
+        await context.pages();
+        logInfo("♻️  Reusing existing browser context");
+      } catch (contextError) {
+        logInfo("⚠️  Previous context is closed, creating new one");
+        context = await browser.newContext();
+        logInfo("📋 Created new browser context");
+        needsLogin = true;
+      }
     }
 
     // Check if we have a valid saved session
@@ -137,6 +162,11 @@ async function runScrapersInParallel(
       scraperTimer.start();
 
       try {
+        // Validate browser/context are still connected
+        if (!browser.isConnected()) {
+          throw new Error("Browser disconnected before scraper execution");
+        }
+
         // Create new page from context - will inherit session
         const page = await context.newPage();
         logInfo(`📑 Created new tab for ${name} scraper`);
@@ -156,6 +186,9 @@ async function runScrapersInParallel(
       } catch (error) {
         scraperTimer.end();
         logError(`${name} scraper failed`, error);
+
+        // Return failure result instead of throwing
+        // This allows other scrapers to complete before handling session expiry
         return {
           name,
           result: { success: false, error: error.message },
@@ -164,9 +197,27 @@ async function runScrapersInParallel(
       }
     });
 
-    // Wait for all scrapers to complete
+    // Wait for all scrapers to complete (even if some fail)
     logInfo("⏳ Waiting for all scrapers to complete...");
-    const scraperResults = await Promise.all(scraperPromises);
+    const settledResults = await Promise.allSettled(scraperPromises);
+
+    // Process settled results
+    const scraperResults = settledResults.map((settled, index) => {
+      if (settled.status === "fulfilled") {
+        return settled.value;
+      } else {
+        // Promise rejected - extract scraper name from config
+        const scraperConfig = scraperConfigs[index];
+        return {
+          name: scraperConfig.name,
+          result: {
+            success: false,
+            error: settled.reason?.message || "Unknown error",
+          },
+          success: false,
+        };
+      }
+    });
 
     // Map results back to result object
     scraperResults.forEach(({ name, result }) => {
@@ -200,14 +251,89 @@ async function runScrapersInParallel(
 
     console.log("=".repeat(60) + "\n");
 
+    // Check if any scraper had session-related failures
+    const hasSessionErrors = scraperResults.some(
+      ({ success, result }) =>
+        !success &&
+        result &&
+        result.error &&
+        (result.error.includes("SESSION_EXPIRED") ||
+          result.error.includes("button not found") ||
+          result.error.includes("redirected to login"))
+    );
+
+    if (hasSessionErrors) {
+      logWarn(
+        "⚠️  Detected session-related errors. Clearing saved session for next run..."
+      );
+      clearSession();
+
+      // Close browser after all scrapers complete if session expired
+      if (browser) {
+        try {
+          await browser.close();
+          logInfo("🔒 Browser closed due to session expiry");
+        } catch (closeError) {
+          // Ignore close errors
+        }
+      }
+
+      // Return null for browser/context to force fresh start on next run
+      results.browser = null;
+      results.context = null;
+    }
+
     return results;
   } catch (error) {
     batchTimer.end();
     logError("Parallel batch execution failed", error);
 
-    // Clear invalid session on error
-    if (needsLogin) {
+    // Check if error is browser/context closure or session-related
+    const isBrowserClosed =
+      error.message &&
+      (error.message.includes("browser has been closed") ||
+        error.message.includes("context has been closed") ||
+        error.message.includes(
+          "Target page, context or browser has been closed"
+        ) ||
+        error.message.includes("Browser disconnected"));
+
+    const isSessionError =
+      error.message &&
+      (error.message.includes("SESSION_EXPIRED") ||
+        error.message.includes("button not found") ||
+        error.message.includes("redirected to login"));
+
+    if (isBrowserClosed || isSessionError) {
+      logError("🛑 Browser/Session error detected - Forcing cleanup");
       clearSession();
+
+      // Try to close browser if it's still connected
+      if (browser) {
+        try {
+          if (browser.isConnected()) {
+            await browser.close();
+            logInfo("🔒 Browser closed due to error");
+          } else {
+            logInfo("ℹ️  Browser already disconnected");
+          }
+        } catch (closeError) {
+          logError("⚠️  Error closing browser (ignoring)", closeError);
+        }
+      }
+
+      // Return error result with null browser/context to force fresh start
+      return {
+        summary: { success: false, error: error.message },
+        member: { success: false, error: error.message },
+        betlist: { success: false, error: error.message },
+        creditStatement: { success: false, error: error.message },
+        startTime: results.startTime,
+        endTime: new Date().toISOString(),
+        totalDuration: "0s",
+        browser: null, // Force fresh browser on next run
+        context: null, // Force new context on next run
+      };
     }
 
     throw error;
