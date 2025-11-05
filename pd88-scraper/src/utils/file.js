@@ -3,29 +3,67 @@ const path = require("path");
 const { CONFIG } = require("../config");
 
 /**
- * Generate timestamp for file naming
+ * Get current date/time in Philippine timezone (Asia/Manila, UTC+8)
+ * @returns {Date} Date object adjusted to Philippine time
+ */
+function getPhilippineTime() {
+  // Get current UTC time
+  const now = new Date();
+
+  // Convert to Philippine time (UTC+8)
+  const phTime = new Date(
+    now.toLocaleString("en-US", { timeZone: "Asia/Manila" })
+  );
+
+  return phTime;
+}
+
+/**
+ * Generate timestamp for file naming in Philippine time
  * @returns {string} Timestamp in ISO format with special chars replaced
  */
 function generateTimestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  const phTime = getPhilippineTime();
+
+  // Format as YYYY-MM-DDTHH-mm-ss-sssZ
+  const year = phTime.getFullYear();
+  const month = String(phTime.getMonth() + 1).padStart(2, "0");
+  const day = String(phTime.getDate()).padStart(2, "0");
+  const hours = String(phTime.getHours()).padStart(2, "0");
+  const minutes = String(phTime.getMinutes()).padStart(2, "0");
+  const seconds = String(phTime.getSeconds()).padStart(2, "0");
+  const milliseconds = String(phTime.getMilliseconds()).padStart(3, "0");
+
+  return `${year}-${month}-${day}T${hours}-${minutes}-${seconds}-${milliseconds}Z`;
 }
 
 /**
- * Get today's date in YYYY-MM-DD format
- * @returns {string} Today's date
+ * Get today's date in YYYY-MM-DD format (Philippine time)
+ * @returns {string} Today's date in Philippine timezone
  */
 function getTodayDate() {
-  return new Date().toISOString().split("T")[0];
+  const phTime = getPhilippineTime();
+
+  const year = phTime.getFullYear();
+  const month = String(phTime.getMonth() + 1).padStart(2, "0");
+  const day = String(phTime.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 /**
- * Calculate the 1-minute interval number of the day (0-1439)
- * @param {Date} date - Optional date object, defaults to now
+ * Calculate the 1-minute interval number of the day (0-1439) in Philippine time
+ * @param {Date} date - Optional date object, defaults to now (will be converted to Philippine time)
  * @returns {string} Interval number padded to 4 digits (e.g., "0000", "0001", "1439")
  */
-function getMinuteInterval(date = new Date()) {
-  const hours = date.getHours();
-  const minutes = date.getMinutes();
+function getMinuteInterval(date) {
+  // If no date provided, use Philippine time
+  const phTime = date
+    ? new Date(date.toLocaleString("en-US", { timeZone: "Asia/Manila" }))
+    : getPhilippineTime();
+
+  const hours = phTime.getHours();
+  const minutes = phTime.getMinutes();
 
   // Calculate total minutes from start of day
   const totalMinutes = hours * 60 + minutes;
