@@ -1,12 +1,6 @@
 const { chromium } = require("playwright");
 const { CONFIG } = require("../config");
 const { getPlaywrightCookies } = require("../config/cookies");
-const { Solver } = require("@2captcha/captcha-solver");
-
-const TURNSTILE_RESPONSE_SELECTORS = [
-  'textarea[name="cf-turnstile-response"]',
-  'input[name="cf-turnstile-response"]',
-];
 
 /**
  * Launch a browser instance
@@ -14,7 +8,16 @@ const TURNSTILE_RESPONSE_SELECTORS = [
  */
 async function launchBrowser() {
   console.log("🚀 Launching browser...");
-  const launchOptions = { headless: CONFIG.BROWSER.HEADLESS };
+  const launchOptions = {
+    headless: CONFIG.BROWSER.HEADLESS,
+    args: [
+      "--disable-blink-features=AutomationControlled", // Hide automation flags
+      "--disable-features=IsolateOrigins,site-per-process",
+      "--disable-site-isolation-trials",
+      "--disable-web-security",
+      "--disable-features=BlockInsecurePrivateNetworkRequests",
+    ],
+  };
 
   if (CONFIG.BROWSER.PROXY) {
     launchOptions.proxy = CONFIG.BROWSER.PROXY;
@@ -40,7 +43,10 @@ async function performLogin(page) {
   }
 
   console.log("🔗 Navigating to login page...");
-  await page.goto(CONFIG.URLS.LOGIN, { waitUntil: "domcontentloaded" });
+  await page.goto(CONFIG.URLS.LOGIN, {
+    waitUntil: "domcontentloaded",
+    timeout: 60000, // Increased timeout for proxy connections
+  });
 
   console.log("⏳ Waiting for login page to fully load...");
   try {
@@ -56,15 +62,7 @@ async function performLogin(page) {
     return;
   }
 
-  // Solve Turnstile captcha using 2captcha service BEFORE filling credentials
-  console.log("⏳ Solving Turnstile captcha via 2captcha...");
-  const captchaSuccess = await solveTurnstileWith2Captcha(page);
-
-  if (!captchaSuccess) {
-    throw new Error(
-      "Turnstile captcha solving failed - check TWOCAPTCHA_API_KEY in .env"
-    );
-  }
+  console.log("ℹ️  Proxy bypasses Cloudflare - no captcha solving needed");
 
   // Wait for form elements to be ready
   await page.waitForSelector('input[name="username"]', { timeout: 10000 });
@@ -117,98 +115,6 @@ async function performLogin(page) {
 
   console.log(`✅ Logged in successfully! Current URL: ${page.url()}`);
 }
-/**
- * Solve Cloudflare Turnstile using 2captcha service
- * @param {Page} page - Playwright page instance
- * @returns {Promise<boolean>} True if successfully solved
- */
-async function solveTurnstileWith2Captcha(page) {
-  const apiKey = process.env.TWOCAPTCHA_API_KEY;
-  if (!apiKey) {
-    console.log(
-      "⚠️  TWOCAPTCHA_API_KEY not found in .env, skipping automated solving"
-    );
-    return false;
-  }
-
-  const widgetSelector = ".cf-turnstile";
-
-  try {
-    // Check if widget exists
-    const hasWidget = await page.$(widgetSelector);
-    if (!hasWidget) {
-      console.log("ℹ️  No Turnstile widget found - proceeding without captcha");
-      return true;
-    }
-
-    console.log("🛡️  Turnstile widget detected");
-
-    // Extract sitekey from the widget
-    const sitekey = await page.evaluate(() => {
-      const widget = document.querySelector(".cf-turnstile");
-      return widget ? widget.getAttribute("data-sitekey") : null;
-    });
-
-    if (!sitekey) {
-      console.log("❌ Could not extract Turnstile sitekey");
-      return false;
-    }
-
-    console.log("🔑 Extracted sitekey:", sitekey);
-    console.log("🤖 Requesting solution from 2captcha...");
-
-    const solver = new Solver(apiKey);
-    const captchaParams = {
-      pageurl: page.url(),
-      sitekey: sitekey,
-    };
-
-    // Add proxy if configured
-    const proxyServer = process.env.PROXY_SERVER;
-    if (proxyServer) {
-      captchaParams.proxytype = "HTTP";
-      captchaParams.proxy = proxyServer;
-      console.log(`🔀 Sending proxy to 2captcha: ${proxyServer}`);
-    }
-
-    const result = await solver.cloudflareTurnstile(captchaParams);
-
-    if (!result || !result.data) {
-      console.log("❌ 2captcha did not return a valid token");
-      return false;
-    }
-
-    console.log("✅ Received token from 2captcha");
-
-    // Inject the token into the response field
-    const injected = await page.evaluate(
-      ({ token, selectors }) => {
-        for (const selector of selectors) {
-          const node = document.querySelector(selector);
-          if (node) {
-            node.value = token;
-            return true;
-          }
-        }
-        return false;
-      },
-      { token: result.data, selectors: TURNSTILE_RESPONSE_SELECTORS }
-    );
-
-    if (!injected) {
-      console.log("⚠️  Could not inject token into response field");
-      return false;
-    }
-
-    console.log("✅ Token injected successfully");
-    await page.waitForTimeout(1000);
-    return true;
-  } catch (error) {
-    console.log("❌ 2captcha solving error:", error.message);
-    return false;
-  }
-}
-
 /**
  * Navigate to a specific page with viewport configuration
  * @param {Page} page - Playwright page instance

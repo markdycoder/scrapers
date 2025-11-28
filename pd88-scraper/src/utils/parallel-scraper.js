@@ -87,8 +87,25 @@ async function runScrapersInParallel(
     // Create or reuse browser context
     // Validate context is still usable before reusing
     if (!context) {
-      context = await browser.newContext();
-      logInfo("📋 Created new browser context");
+      context = await browser.newContext({
+        userAgent:
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        viewport: { width: 1920, height: 1080 },
+        locale: "en-US",
+        timezoneId: "Asia/Manila",
+        extraHTTPHeaders: {
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
+
+      // Hide webdriver property
+      await context.addInitScript(() => {
+        Object.defineProperty(navigator, "webdriver", {
+          get: () => undefined,
+        });
+      });
+
+      logInfo("📋 Created new browser context with stealth settings");
       needsLogin = true;
     } else {
       // Verify context is still valid by trying to use it
@@ -98,8 +115,25 @@ async function runScrapersInParallel(
         logInfo("♻️  Reusing existing browser context");
       } catch (contextError) {
         logInfo("⚠️  Previous context is closed, creating new one");
-        context = await browser.newContext();
-        logInfo("📋 Created new browser context");
+        context = await browser.newContext({
+          userAgent:
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          viewport: { width: 1920, height: 1080 },
+          locale: "en-US",
+          timezoneId: "Asia/Manila",
+          extraHTTPHeaders: {
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+        });
+
+        // Hide webdriver property
+        await context.addInitScript(() => {
+          Object.defineProperty(navigator, "webdriver", {
+            get: () => undefined,
+          });
+        });
+
+        logInfo("📋 Created new browser context with stealth settings");
         needsLogin = true;
       }
     }

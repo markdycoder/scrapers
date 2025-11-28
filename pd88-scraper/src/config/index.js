@@ -32,11 +32,13 @@ const CONFIG = {
   BROWSER: {
     HEADLESS: true,
     VIEWPORT: { width: 1280, height: 670 },
-    // PROXY: process.env.PROXY_SERVER
-    //   ? {
-    //       server: process.env.PROXY_SERVER,
-    //     }
-    //   : null,
+    PROXY: process.env.PROXY_SERVER
+      ? {
+          server: process.env.PROXY_SERVER,
+          username: process.env.PROXY_USERNAME || undefined,
+          password: process.env.PROXY_PASSWORD || undefined,
+        }
+      : null,
   },
 
   // PDF Configuration
