@@ -129,6 +129,12 @@ npm run scrape:summary
 npm run scrape:all:parallel
 ```
 
+**Run scheduler** (automated 1-minute intervals, parallel mode):
+
+```bash
+node scheduler.js
+```
+
 **Run all scrapers sequentially**:
 
 ```bash
@@ -143,16 +149,17 @@ npm run legacy:scrape
 
 ### Available Commands
 
-| Command                           | Description                         |
-| --------------------------------- | ----------------------------------- |
-| `npm run scrape:summary`          | Run summary scraper only            |
-| `npm run scrape:member`           | Run member scraper only             |
-| `npm run scrape:betlist`          | Run betlist scraper only            |
-| `npm run scrape:credit-statement` | Run credit statement scraper only   |
-| `npm run scrape:other`            | Run other scraper only              |
-| `npm run scrape:all:parallel`     | Run all scrapers in parallel (fast) |
-| `npm run scrape:all`              | Run all scrapers sequentially       |
-| `npm run legacy:scrape`           | Run original paldo-scraper.js       |
+| Command                           | Description                               |
+| --------------------------------- | ----------------------------------------- |
+| `npm run scrape:summary`          | Run summary scraper only                  |
+| `npm run scrape:member`           | Run member scraper only                   |
+| `npm run scrape:betlist`          | Run betlist scraper only                  |
+| `npm run scrape:credit-statement` | Run credit statement scraper only         |
+| `npm run scrape:other`            | Run other scraper only                    |
+| `npm run scrape:all:parallel`     | Run all scrapers in parallel (fast)       |
+| `npm run scrape:all`              | Run all scrapers sequentially             |
+| `node scheduler.js`               | Run automated scheduler (1-min, parallel) |
+| `npm run legacy:scrape`           | Run original paldo-scraper.js             |
 
 ### Direct Node.js Usage
 

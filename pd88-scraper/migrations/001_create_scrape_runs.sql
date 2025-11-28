@@ -31,11 +31,11 @@ CREATE TABLE IF NOT EXISTS scrape_runs (
 );
 
 -- Indexes for better query performance
-CREATE INDEX idx_scrape_runs_run_id ON scrape_runs(run_id);
-CREATE INDEX idx_scrape_runs_type ON scrape_runs(scrape_type);
-CREATE INDEX idx_scrape_runs_date ON scrape_runs(scrape_date);
-CREATE INDEX idx_scrape_runs_status ON scrape_runs(status);
-CREATE INDEX idx_scrape_runs_type_date ON scrape_runs(scrape_type, scrape_date);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_run_id ON scrape_runs(run_id);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_type ON scrape_runs(scrape_type);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_date ON scrape_runs(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_status ON scrape_runs(status);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_type_date ON scrape_runs(scrape_type, scrape_date);
 
 -- Comments
 COMMENT ON TABLE scrape_runs IS 'Tracks all scrape runs across summary, member, and betlist scrapers';

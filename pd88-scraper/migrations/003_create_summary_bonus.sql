@@ -24,10 +24,10 @@ CREATE TABLE IF NOT EXISTS summary_bonus (
 );
 
 -- Indexes
-CREATE INDEX idx_summary_bonus_run ON summary_bonus(scrape_run_id);
-CREATE INDEX idx_summary_bonus_date ON summary_bonus(scrape_date);
-CREATE INDEX idx_summary_bonus_code ON summary_bonus(bonus_code);
-CREATE INDEX idx_summary_bonus_date_code ON summary_bonus(scrape_date, bonus_code);
+CREATE INDEX IF NOT EXISTS idx_summary_bonus_run ON summary_bonus(scrape_run_id);
+CREATE INDEX IF NOT EXISTS idx_summary_bonus_date ON summary_bonus(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_summary_bonus_code ON summary_bonus(bonus_code);
+CREATE INDEX IF NOT EXISTS idx_summary_bonus_date_code ON summary_bonus(scrape_date, bonus_code);
 
 -- Comments
 COMMENT ON TABLE summary_bonus IS 'Bonus summary data from summary scraper';

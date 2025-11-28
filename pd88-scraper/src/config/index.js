@@ -32,6 +32,11 @@ const CONFIG = {
   BROWSER: {
     HEADLESS: true,
     VIEWPORT: { width: 1280, height: 670 },
+    // PROXY: process.env.PROXY_SERVER
+    //   ? {
+    //       server: process.env.PROXY_SERVER,
+    //     }
+    //   : null,
   },
 
   // PDF Configuration
@@ -52,6 +57,8 @@ const CONFIG = {
   TIMEOUTS: {
     PAGE_LOAD: 2000,
     LOGIN: 5000,
+    LOGIN_NAVIGATION: Number(process.env.LOGIN_NAVIGATION_TIMEOUT) || 45000,
+    TURNSTILE: Number(process.env.TURNSTILE_TIMEOUT) || 60000,
     REPORTS: 5000,
     BETWEEN_REQUESTS: 3000,
   },

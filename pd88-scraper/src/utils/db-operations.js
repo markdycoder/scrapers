@@ -478,7 +478,7 @@ async function insertBetlist(runId, scrapeDate, rows) {
  */
 async function insertCreditStatements(runId, scrapeDate, rows) {
   if (!rows || rows.length === 0) {
-    return 0;
+    return { inserted: 0, skipped: 0 };
   }
 
   const client = await getClient();
@@ -486,7 +486,8 @@ async function insertCreditStatements(runId, scrapeDate, rows) {
   try {
     await client.query("BEGIN");
 
-    let count = 0;
+    let insertedCount = 0;
+    let skippedCount = 0;
     for (const row of rows) {
       // Parse member info from HTML account field
       // Example: <a href="#" onclick="parent.addPanel('Member > HHHtest', 'https://pd888.nigaxo.com/member/detail/45', '#menu-member')">HHHtest</a>
@@ -509,6 +510,8 @@ async function insertCreditStatements(runId, scrapeDate, rows) {
           remark, ledger_type, bank_account, operated_by,
           is_rollback, is_rollback_html
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+        ON CONFLICT ON CONSTRAINT unique_credit_statement_transaction DO NOTHING
+        RETURNING id
       `;
 
       const values = [
@@ -532,13 +535,20 @@ async function insertCreditStatements(runId, scrapeDate, rows) {
         row.is_rollback || null,
       ];
 
-      await client.query(sql, values);
-      count++;
+      const insertResult = await client.query(sql, values);
+
+      if (insertResult.rowCount > 0) {
+        insertedCount++;
+      } else {
+        skippedCount++;
+      }
     }
 
     await client.query("COMMIT");
-    logInfo(`Inserted ${count} credit statement records for run ${runId}`);
-    return count;
+    logInfo(
+      `Credit statements for run ${runId}: ✅ Inserted ${insertedCount} new records, ℹ️  Skipped ${skippedCount} duplicates`
+    );
+    return { inserted: insertedCount, skipped: skippedCount };
   } catch (error) {
     await client.query("ROLLBACK");
     logError("Failed to insert credit statement records", error);

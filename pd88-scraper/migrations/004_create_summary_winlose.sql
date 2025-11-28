@@ -29,10 +29,10 @@ CREATE TABLE IF NOT EXISTS summary_winlose (
 );
 
 -- Indexes
-CREATE INDEX idx_summary_winlose_run ON summary_winlose(scrape_run_id);
-CREATE INDEX idx_summary_winlose_date ON summary_winlose(scrape_date);
-CREATE INDEX idx_summary_winlose_product ON summary_winlose(product);
-CREATE INDEX idx_summary_winlose_date_product ON summary_winlose(scrape_date, product);
+CREATE INDEX IF NOT EXISTS idx_summary_winlose_run ON summary_winlose(scrape_run_id);
+CREATE INDEX IF NOT EXISTS idx_summary_winlose_date ON summary_winlose(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_summary_winlose_product ON summary_winlose(product);
+CREATE INDEX IF NOT EXISTS idx_summary_winlose_date_product ON summary_winlose(scrape_date, product);
 
 -- Comments
 COMMENT ON TABLE summary_winlose IS 'Win/Loss summary data by product from summary scraper';

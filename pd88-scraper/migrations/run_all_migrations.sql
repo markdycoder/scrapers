@@ -53,6 +53,10 @@
 \i 011_add_betlist_unique_constraint.sql
 \echo ''
 
+\echo '>>> Running migration 013: ensure credit statement unique constraint'
+\i 013_add_credit_statement_unique_constraint.sql
+\echo ''
+
 \echo '========================================='
 \echo 'All migrations completed successfully!'
 \echo '========================================='

@@ -22,6 +22,8 @@ const migrationFiles = [
   "009_create_credit_statements.sql",
   "010_add_credit_statement_to_scrape_type.sql",
   "011_add_betlist_unique_constraint.sql",
+  "012_convert_to_1minute_intervals.sql",
+  "013_add_credit_statement_unique_constraint.sql",
 ];
 
 /**

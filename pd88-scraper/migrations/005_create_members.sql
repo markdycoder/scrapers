@@ -47,12 +47,12 @@ CREATE TABLE IF NOT EXISTS members (
 );
 
 -- Indexes
-CREATE INDEX idx_members_run ON members(scrape_run_id);
-CREATE INDEX idx_members_date ON members(scrape_date);
-CREATE INDEX idx_members_username ON members(username);
-CREATE INDEX idx_members_member_id ON members(member_id);
-CREATE INDEX idx_members_date_username ON members(scrape_date, username);
-CREATE INDEX idx_members_register ON members(register_date);
+CREATE INDEX IF NOT EXISTS idx_members_run ON members(scrape_run_id);
+CREATE INDEX IF NOT EXISTS idx_members_date ON members(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_members_username ON members(username);
+CREATE INDEX IF NOT EXISTS idx_members_member_id ON members(member_id);
+CREATE INDEX IF NOT EXISTS idx_members_date_username ON members(scrape_date, username);
+CREATE INDEX IF NOT EXISTS idx_members_register ON members(register_date);
 
 -- Comments
 COMMENT ON TABLE members IS 'Member data and statistics from member scraper';

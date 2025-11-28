@@ -6,8 +6,20 @@
 
 -- Add composite unique constraint on (bet_datetime, reference_number, member_username)
 -- This ensures the same bet from the same member at the same time cannot be duplicated
-ALTER TABLE betlist 
-ADD CONSTRAINT betlist_unique_bet UNIQUE (bet_datetime, reference_number, member_username);
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'betlist_unique_bet'
+          AND conrelid = 'betlist'::regclass
+    ) THEN
+        ALTER TABLE betlist 
+        ADD CONSTRAINT betlist_unique_bet UNIQUE (bet_datetime, reference_number, member_username);
+    ELSE
+        RAISE NOTICE 'Constraint betlist_unique_bet already exists. Skipping add operation.';
+    END IF;
+END $$;
 
 -- Create composite index for faster lookups during insert operations
 -- This index will be used automatically by the unique constraint, but we can create it explicitly if needed

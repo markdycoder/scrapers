@@ -24,10 +24,10 @@ CREATE TABLE IF NOT EXISTS summary_transaction (
 );
 
 -- Indexes
-CREATE INDEX idx_summary_transaction_run ON summary_transaction(scrape_run_id);
-CREATE INDEX idx_summary_transaction_date ON summary_transaction(scrape_date);
-CREATE INDEX idx_summary_transaction_type ON summary_transaction(transaction_type);
-CREATE INDEX idx_summary_transaction_date_type ON summary_transaction(scrape_date, transaction_type);
+CREATE INDEX IF NOT EXISTS idx_summary_transaction_run ON summary_transaction(scrape_run_id);
+CREATE INDEX IF NOT EXISTS idx_summary_transaction_date ON summary_transaction(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_summary_transaction_type ON summary_transaction(transaction_type);
+CREATE INDEX IF NOT EXISTS idx_summary_transaction_date_type ON summary_transaction(scrape_date, transaction_type);
 
 -- Comments
 COMMENT ON TABLE summary_transaction IS 'Transaction summary data from summary scraper (deposits, withdrawals, etc.)';

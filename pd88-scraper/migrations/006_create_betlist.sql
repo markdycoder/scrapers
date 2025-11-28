@@ -44,15 +44,15 @@ CREATE TABLE IF NOT EXISTS betlist (
 );
 
 -- Indexes
-CREATE INDEX idx_betlist_run ON betlist(scrape_run_id);
-CREATE INDEX idx_betlist_date ON betlist(scrape_date);
-CREATE INDEX idx_betlist_refno ON betlist(reference_number);
-CREATE INDEX idx_betlist_username ON betlist(member_username);
-CREATE INDEX idx_betlist_member_id ON betlist(member_id);
-CREATE INDEX idx_betlist_datetime ON betlist(bet_datetime);
-CREATE INDEX idx_betlist_date_username ON betlist(scrape_date, member_username);
-CREATE INDEX idx_betlist_product ON betlist(product);
-CREATE INDEX idx_betlist_provider ON betlist(provider);
+CREATE INDEX IF NOT EXISTS idx_betlist_run ON betlist(scrape_run_id);
+CREATE INDEX IF NOT EXISTS idx_betlist_date ON betlist(scrape_date);
+CREATE INDEX IF NOT EXISTS idx_betlist_refno ON betlist(reference_number);
+CREATE INDEX IF NOT EXISTS idx_betlist_username ON betlist(member_username);
+CREATE INDEX IF NOT EXISTS idx_betlist_member_id ON betlist(member_id);
+CREATE INDEX IF NOT EXISTS idx_betlist_datetime ON betlist(bet_datetime);
+CREATE INDEX IF NOT EXISTS idx_betlist_date_username ON betlist(scrape_date, member_username);
+CREATE INDEX IF NOT EXISTS idx_betlist_product ON betlist(product);
+CREATE INDEX IF NOT EXISTS idx_betlist_provider ON betlist(provider);
 
 -- Comments
 COMMENT ON TABLE betlist IS 'Individual bet transactions from betlist scraper';
