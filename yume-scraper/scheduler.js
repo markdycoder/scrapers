@@ -15,8 +15,30 @@ function parseArguments() {
     ?.split("=")[1];
 
   return {
-    schedule: scheduleArg || "* * * * *", // Default: every minute
+    schedule: scheduleArg || "0 * * * *", // Default: every hour
   };
+}
+
+/**
+ * Get interval folder name from cron schedule
+ */
+function getIntervalFolder(cronSchedule) {
+  const intervals = {
+    "* * * * *": "1m",
+    "*/5 * * * *": "5m",
+    "*/10 * * * *": "10m",
+    "*/15 * * * *": "15m",
+    "*/30 * * * *": "30m",
+    "0 * * * *": "1hr",
+    "0 */2 * * *": "2hr",
+    "0 */3 * * *": "3hr",
+    "0 */6 * * *": "6hr",
+    "0 */12 * * *": "12hr",
+    "0 0 * * *": "daily",
+    "0 12 * * *": "daily",
+  };
+
+  return intervals[cronSchedule] || "custom";
 }
 
 /**
@@ -31,6 +53,9 @@ function getScheduleDescription(cronSchedule) {
     "*/30 * * * *": "Every 30 minutes",
     "0 * * * *": "Every hour",
     "0 */2 * * *": "Every 2 hours",
+    "0 */3 * * *": "Every 3 hours",
+    "0 */6 * * *": "Every 6 hours",
+    "0 */12 * * *": "Every 12 hours",
     "0 0 * * *": "Daily at midnight",
     "0 12 * * *": "Daily at noon",
   };
@@ -49,15 +74,18 @@ function log(message) {
 /**
  * Run the scraper
  */
-async function runScraper() {
+async function runScraper(interval) {
   const startTime = new Date();
   log("🚀 Starting scheduled scraper run...");
 
   try {
-    const { stdout, stderr } = await execAsync("node scraper.js", {
-      cwd: process.cwd(),
-      timeout: 300000, // 5 minute timeout
-    });
+    const { stdout, stderr } = await execAsync(
+      `node scraper.js --interval=${interval}`,
+      {
+        cwd: process.cwd(),
+        timeout: 300000, // 5 minute timeout
+      }
+    );
 
     if (stdout) {
       console.log(stdout);
@@ -114,8 +142,11 @@ function startScheduler(cronSchedule) {
     process.exit(1);
   }
 
+  const interval = getIntervalFolder(cronSchedule);
+
   log("⏰ Starting cron scheduler...");
   log(`📅 Schedule: ${getScheduleDescription(cronSchedule)} (${cronSchedule})`);
+  log(`📂 Interval folder: ${interval}`);
 
   // Calculate seconds until next minute mark
   const now = new Date();
@@ -132,7 +163,7 @@ function startScheduler(cronSchedule) {
 
   // Run with the specified cron schedule
   const task = cron.schedule(cronSchedule, async () => {
-    await runScraper();
+    await runScraper(interval);
   });
 
   return task;

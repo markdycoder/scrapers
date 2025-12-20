@@ -3,6 +3,8 @@ import dotenv from "dotenv";
 import { subDays, format } from "date-fns";
 import { writeFile, mkdir, appendFile, readFile } from "fs/promises";
 import { existsSync } from "fs";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { readFile as readFileSync } from "fs/promises";
 
 // Load environment variables
 dotenv.config();
@@ -127,6 +129,9 @@ function parseArguments() {
   const dateTo = args
     .find((arg) => arg.startsWith("--date-to="))
     ?.split("=")[1];
+  const interval = args
+    .find((arg) => arg.startsWith("--interval="))
+    ?.split("=")[1];
 
   const defaultDateTo = new Date();
   const defaultDateFrom = new Date();
@@ -134,6 +139,7 @@ function parseArguments() {
   return {
     dateFrom: dateFrom || format(defaultDateFrom, "yyyy-MM-dd"),
     dateTo: dateTo || format(defaultDateTo, "yyyy-MM-dd"),
+    interval: interval || "manual", // manual, 1hr, 10m, daily, etc.
   };
 }
 
@@ -886,25 +892,87 @@ function generateHtmlReport_OLD(data, dateFrom, dateTo) {
 }
 
 /**
+ * Upload file to Backblaze B2
+ */
+async function uploadToB2(filePath, fileContent) {
+  // Check if B2 credentials are configured
+  if (
+    !process.env.B2_KEY_ID ||
+    !process.env.B2_APPLICATION_KEY ||
+    !process.env.B2_ENDPOINT ||
+    !process.env.B2_BUCKET_NAME
+  ) {
+    await log("ℹ️  Backblaze B2 not configured, skipping upload");
+    return false;
+  }
+
+  try {
+    const s3Client = new S3Client({
+      endpoint: `https://${process.env.B2_ENDPOINT}`,
+      region: "us-west-004",
+      credentials: {
+        accessKeyId: process.env.B2_KEY_ID,
+        secretAccessKey: process.env.B2_APPLICATION_KEY,
+      },
+    });
+
+    // Extract the S3 key from the file path (output/2025-12-21/agent-winloss/2025-12-21-14-30.json)
+    const s3Key = filePath.replace(/\\/g, "/"); // Normalize path separators
+
+    const command = new PutObjectCommand({
+      Bucket: process.env.B2_BUCKET_NAME,
+      Key: s3Key,
+      Body: fileContent,
+      ContentType: filePath.endsWith(".json")
+        ? "application/json"
+        : "text/html",
+    });
+
+    await s3Client.send(command);
+    await log(`☁️  Uploaded to B2: ${s3Key}`);
+    return true;
+  } catch (error) {
+    await log(`⚠️  B2 upload failed: ${error.message}`);
+    return false;
+  }
+}
+
+/**
  * Save data to JSON and HTML files
  */
-async function saveOutput(data, pageHtml, dateFrom, dateTo) {
-  const dateStr = format(new Date(), "yyyy-MM-dd");
-  const timeStr = format(new Date(), "HH-mm");
-  const outputDir = `output/${dateStr}/agent-winloss`;
+async function saveOutput(
+  data,
+  pageHtml,
+  dateFrom,
+  dateTo,
+  interval = "manual"
+) {
+  const now = new Date();
+  const year = format(now, "yyyy");
+  const month = format(now, "MM");
+  const day = format(now, "dd");
+  const dateStr = format(now, "yyyy-MM-dd");
+  const timeStr = format(now, "HH-mm");
+
+  const outputDir = `output/${year}/${month}/${day}/agent-winloss/${interval}`;
 
   // Create output directory
   await mkdir(outputDir, { recursive: true });
 
   // Save JSON file
   const jsonFilename = `${outputDir}/${dateStr}-${timeStr}.json`;
-  await writeFile(jsonFilename, JSON.stringify(data, null, 2));
+  const jsonContent = JSON.stringify(data, null, 2);
+  await writeFile(jsonFilename, jsonContent);
   await log(`💾 JSON saved: ${jsonFilename}`);
 
   // Save actual page HTML
   const htmlFilename = `${outputDir}/${dateStr}-${timeStr}.html`;
   await writeFile(htmlFilename, pageHtml);
   await log(`💾 HTML saved: ${htmlFilename}`);
+
+  // Upload to Backblaze B2
+  await uploadToB2(jsonFilename, jsonContent);
+  await uploadToB2(htmlFilename, pageHtml);
 
   return { jsonFilename, htmlFilename };
 }
@@ -921,7 +989,7 @@ async function main() {
     await log("=== Starting Scraper ===");
 
     // Parse arguments and get configuration
-    const { dateFrom, dateTo } = parseArguments();
+    const { dateFrom, dateTo, interval } = parseArguments();
     const CONFIG = getConfig();
 
     await log(`Date range: ${dateFrom} to ${dateTo}`);
@@ -1068,7 +1136,7 @@ async function main() {
     );
 
     // Save JSON and HTML output
-    const files = await saveOutput(data, fixedHtml, dateFrom, dateTo);
+    const files = await saveOutput(data, fixedHtml, dateFrom, dateTo, interval);
     await log(`✅ Files generated successfully!`);
     await log(`   📄 JSON: ${files.jsonFilename}`);
     await log(`   🌐 HTML: ${files.htmlFilename}`);
