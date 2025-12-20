@@ -1,0 +1,26 @@
+{
+  "name": "yume-scraper",
+  "version": "1.0.0",
+  "description": "Web scraper with authentication",
+  "type": "module",
+  "main": "scraper.js",
+  "scripts": {
+    "start": "node scraper.js",
+    "scheduler": "node scheduler.js",
+    "install-browser": "npx playwright install chromium",
+    "install-task": "powershell -ExecutionPolicy Bypass -File install-task-scheduler.ps1"
+  },
+  "keywords": [
+    "scraper",
+    "playwright",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "^1.40.0",
+    "dotenv": "^16.3.1",
+    "date-fns": "^2.30.0",
+    "node-cron": "^3.0.3"
+  }
+}

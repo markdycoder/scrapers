@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+
+# Session files
+session-cookies.json
+
+# Log files
+*.log
+
+# Screenshots
+*.png
+
+# Output files
+output/*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+
