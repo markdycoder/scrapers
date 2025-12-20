@@ -21,6 +21,7 @@
     "playwright": "^1.40.0",
     "dotenv": "^16.3.1",
     "date-fns": "^2.30.0",
-    "node-cron": "^3.0.3"
+    "node-cron": "^3.0.3",
+    "@aws-sdk/client-s3": "^3.478.0"
   }
 }

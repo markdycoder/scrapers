@@ -9,6 +9,7 @@ Automated scraper for Yume agent winloss data with customizable scheduling.
 ✅ **Customizable Scheduling** - Run on any cron schedule (every minute, hourly, daily, etc.)  
 ✅ **Session Persistence** - Reuses cookies to minimize logins  
 ✅ **Proxy Support** - Cloudflare bypass capability  
+✅ **Backblaze B2 Integration** - Auto-upload to cloud storage (optional)  
 ✅ **Windows Task Scheduler** - Run as background service
 
 ## Quick Start
@@ -33,7 +34,7 @@ cp .env.example .env
 npm start
 ```
 
-4. **Run scheduler (every 10 minutes):**
+4. **Run scheduler (every hour by default):**
 
 ```bash
 npm run scheduler
@@ -55,12 +56,13 @@ node scraper.js --date-from=2025-12-20 --date-to=2025-12-20
 
 **Option 1: Manual (Terminal Window)**
 
-```bash
-# Every minute (default)
+```powershell
+# PowerShell (Recommended for Windows)
+# Every hour (default)
 npm run scheduler
 
-# Every 5 minutes
-node scheduler.js --schedule="*/5 * * * *"
+# Every 10 minutes
+node scheduler.js --schedule="*/10 * * * *"
 
 # Every 15 minutes
 node scheduler.js --schedule="*/15 * * * *"
@@ -78,21 +80,32 @@ node scheduler.js --schedule="0 */2 * * *"
 node scheduler.js --schedule="0 12 * * *"
 ```
 
+```bash
+# Git Bash (Use single quotes to prevent glob expansion)
+npm run scheduler
+node scheduler.js --schedule='*/10 * * * *'
+node scheduler.js --schedule='*/15 * * * *'
+node scheduler.js --schedule='0 * * * *'
+```
+
 Runs continuously until you press Ctrl+C.
 
 **Common Cron Schedule Examples:**
 
-| Schedule          | Cron Expression | Description                   |
-| ----------------- | --------------- | ----------------------------- |
-| Every minute      | `* * * * *`     | Default                       |
-| Every 5 minutes   | `*/5 * * * *`   | Run at :00, :05, :10, etc.    |
-| Every 10 minutes  | `*/10 * * * *`  | Run at :00, :10, :20, etc.    |
-| Every 15 minutes  | `*/15 * * * *`  | Run at :00, :15, :30, :45     |
-| Every 30 minutes  | `*/30 * * * *`  | Run at :00 and :30            |
-| Every hour        | `0 * * * *`     | Run at the start of each hour |
-| Every 2 hours     | `0 */2 * * *`   | Run at :00 of every 2nd hour  |
-| Daily at midnight | `0 0 * * *`     | Run once per day at 00:00     |
-| Daily at noon     | `0 12 * * *`    | Run once per day at 12:00     |
+| Schedule          | Cron Expression | Description                   | Folder  |
+| ----------------- | --------------- | ----------------------------- | ------- |
+| Every minute      | `* * * * *`     | Run every minute              | `1m`    |
+| Every 5 minutes   | `*/5 * * * *`   | Run at :00, :05, :10, etc.    | `5m`    |
+| Every 10 minutes  | `*/10 * * * *`  | Run at :00, :10, :20, etc.    | `10m`   |
+| Every 15 minutes  | `*/15 * * * *`  | Run at :00, :15, :30, :45     | `15m`   |
+| Every 30 minutes  | `*/30 * * * *`  | Run at :00 and :30            | `30m`   |
+| Every hour        | `0 * * * *`     | Run at the start of each hour | `1hr`   |
+| Every 2 hours     | `0 */2 * * *`   | Run at :00 of every 2nd hour  | `2hr`   |
+| Every 3 hours     | `0 */3 * * *`   | Run at :00 of every 3rd hour  | `3hr`   |
+| Every 6 hours     | `0 */6 * * *`   | Run at :00 of every 6th hour  | `6hr`   |
+| Every 12 hours    | `0 */12 * * *`  | Run twice daily               | `12hr`  |
+| Daily at midnight | `0 0 * * *`     | Run once per day at 00:00     | `daily` |
+| Daily at noon     | `0 12 * * *`    | Run once per day at 12:00     | `daily` |
 
 **Option 2: Windows Task Scheduler (Background Service)**
 
@@ -107,17 +120,40 @@ See [SCHEDULER_GUIDE.md](SCHEDULER_GUIDE.md) for detailed scheduling instruction
 
 ## Output Files
 
-Files are saved to `output/YYYY-MM-DD/agent-winloss/`:
+Files are saved with dynamic folder structure based on schedule interval:
 
 ```
 output/
-├── 2025-12-20/
-│   └── agent-winloss/
-│       ├── 2025-12-20-14-30.json  ← Raw API response
-│       ├── 2025-12-20-14-30.html  ← Formatted report
-│       ├── 2025-12-20-14-40.json
-│       └── 2025-12-20-14-40.html
+├── 2025/
+│   └── 12/
+│       └── 20/
+│           └── agent-winloss/
+│               ├── 1hr/                           ← Hourly runs
+│               │   ├── 2025-12-20-14-00.json
+│               │   ├── 2025-12-20-14-00.html
+│               │   ├── 2025-12-20-15-00.json
+│               │   └── 2025-12-20-15-00.html
+│               ├── 10m/                           ← Every 10 minutes
+│               │   ├── 2025-12-20-14-10.json
+│               │   ├── 2025-12-20-14-10.html
+│               │   ├── 2025-12-20-14-20.json
+│               │   └── 2025-12-20-14-20.html
+│               ├── daily/                         ← Daily runs
+│               │   ├── 2025-12-20-00-00.json
+│               │   └── 2025-12-20-00-00.html
+│               └── manual/                        ← Manual runs
+│                   ├── 2025-12-20-16-30.json
+│                   └── 2025-12-20-16-30.html
 ```
+
+**Folder structure:** `output/YYYY/MM/DD/agent-winloss/{interval}/YYYY-MM-DD-HH-MM.{ext}`
+
+Where `{interval}` is automatically determined from the schedule:
+
+- `1m`, `5m`, `10m`, `15m`, `30m` - Minute intervals
+- `1hr`, `2hr`, `3hr`, `6hr`, `12hr` - Hour intervals
+- `daily` - Daily runs
+- `manual` - Manual/one-time runs
 
 ### JSON Output
 
@@ -219,7 +255,7 @@ yume-scraper/
 
 ```bash
 npm start              # Run scraper once
-npm run scheduler      # Start scheduler (every minute by default)
+npm run scheduler      # Start scheduler (every hour by default)
 npm run install-browser # Install Chromium
 npm run install-task   # Install Windows Task Scheduler
 ```
@@ -236,7 +272,22 @@ API_ENDPOINT=https://yume.nigaxo.com/agent/winloss-new/data
 PROXY_SERVER=your.proxy.server:port
 PROXY_USERNAME=proxy_username
 PROXY_PASSWORD=proxy_password
+
+# Optional Backblaze B2 (for cloud backup)
+B2_BUCKET_NAME=ymagentsdata
+B2_BUCKET_ID=024f380fb3fa347d9db30f1e
+B2_ENDPOINT=s3.us-west-004.backblazeb2.com
+B2_KEY_ID=your_application_key_id
+B2_APPLICATION_KEY=your_application_key
 ```
+
+**Backblaze B2 Setup (Optional):**
+
+If configured, files will be automatically uploaded to your B2 bucket after generation:
+
+1. Create an Application Key in Backblaze B2 console
+2. Add `B2_KEY_ID` and `B2_APPLICATION_KEY` to your `.env` file
+3. Files will upload to `s3://ymagentsdata/output/YYYY-MM-DD/agent-winloss/`
 
 ## Dependencies
 
@@ -244,3 +295,4 @@ PROXY_PASSWORD=proxy_password
 - `dotenv` - Environment variables
 - `date-fns` - Date formatting
 - `node-cron` - Cron scheduler
+- `@aws-sdk/client-s3` - S3-compatible uploads (Backblaze B2)
