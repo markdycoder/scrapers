@@ -37,7 +37,7 @@ export function initDatabase() {
   // Add SSL configuration for production
   if (process.env.DB_SSL === "true") {
     config.ssl = {
-      rejectUnauthorized: true,
+      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false",
     };
 
     // Add CA certificate if provided
