@@ -1,0 +1,312 @@
+# Yume Agent Winloss Scraper - AI Development Guide
+
+## Project Overview
+
+This is an automated web scraper that extracts agent performance data from Yume gaming platform using Playwright. It supports scheduled execution via node-cron and Windows Task Scheduler/PM2, with optional cloud storage and PostgreSQL database integration.
+
+## Architecture
+
+### Core Components
+
+- **[scraper.js](../scraper.js)** (1180 lines) - Main scraper with authentication, session management, CSRF token extraction, and data fetching
+- **[scheduler.js](../scheduler.js)** (200 lines) - Cron-based scheduler that executes scraper.js at configured intervals
+- **[database.js](../database.js)** - PostgreSQL integration module for data persistence
+- **[schema.sql](../schema.sql)** - Database schema with tables, indexes, and views
+- **[install-task-scheduler.ps1](../install-task-scheduler.ps1)** - PowerShell script to register Windows Task Scheduler entry
+- **[ecosystem.config.cjs](../ecosystem.config.cjs)** - PM2 process manager configuration
+
+### Data Flow
+
+```
+scheduler.js (cron) → scraper.js → Playwright Browser → Login/Auth → Extract CSRF → API Call → Save JSON/HTML + PostgreSQL → Upload to B2
+```
+
+## Critical Patterns & Conventions
+
+### Session Management (Lines 37-89 in scraper.js)
+
+The scraper **reuses session cookies** to avoid repeated logins:
+
+1. Checks for `session-cookies.json`
+2. Validates session by navigating to dashboard
+3. Only re-authenticates if session expired
+4. Always saves cookies after successful login
+
+**Why:** Minimizes login requests and avoids rate limiting/bot detection.
+
+### Output Directory Structure
+
+Files are organized by date and execution interval:
+
+```
+output/YYYY/MM/DD/agent-winloss/{interval}/YYYY-MM-DD-HH-MM.{json,html}
+```
+
+- `{interval}` is auto-determined from cron schedule: `1m`, `5m`, `10m`, `15m`, `30m`, `1hr`, `2hr`, `3hr`, `6hr`, `12hr`, `daily`, `manual`
+- Example: `output/2025/12/21/agent-winloss/10m/2025-12-21-05-50.json`
+
+**Why:** Enables time-series analysis and clear organization by execution frequency.
+
+### CSRF Token Extraction (Lines 260-365)
+
+Multi-strategy approach to extract Laravel CSRF tokens:
+
+1. Meta tag: `<meta name="csrf-token" content="...">`
+2. Hidden input: `<input name="_token" value="...">`
+3. Global JS variables: `window._token`, `Laravel.csrfToken`
+4. Regex pattern matching in HTML source
+
+**Why:** Target site is Laravel-based; different pages expose tokens differently.
+
+### Headless Mode (Line 151)
+
+Browser launches with `headless: true` despite comment saying "MUST be false".
+
+**Why:** Comment is outdated - modern Playwright bypasses detection even in headless mode with the stealth flags configured.
+
+## Development Workflows
+
+### Initial Setup
+
+```powershell
+npm install
+npm run install-browser  # Installs Chromium via Playwright
+cp .env.example .env      # Configure credentials
+```
+
+### Testing & Debugging
+
+```powershell
+# One-time scrape (saves to output/.../manual/)
+npm start
+
+# Specific date range
+node scraper.js --date-from=2025-12-20 --date-to=2025-12-20
+
+# Test scheduler with custom interval
+node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
+```
+
+**Key debugging artifacts:**
+
+- `scraper.log` - Timestamped execution log
+- `before_login.png` / `after_login.png` - Login flow screenshots
+- `session-cookies.json` - Saved authentication state
+
+### Production Deployment
+
+#### Option 1: PM2 (Recommended for Production)
+
+```bash
+# Install PM2 globally (one-time setup)
+npm install -g pm2
+
+# Start the scheduler with PM2
+npm run pm2:start
+
+# View logs
+npm run pm2:logs
+
+# Monitor processes
+npm run pm2:monit
+
+# Save PM2 process list and enable startup script
+pm2 save
+pm2 startup  # Follow the instructions to enable auto-start on boot
+```
+
+PM2 provides:
+
+- **Automatic restarts** on crashes (up to 10 attempts with exponential backoff)
+- **Log management** (rotated logs in `logs/` directory)
+- **Process monitoring** (CPU, memory usage)
+- **Zero-downtime restarts**
+- **Cluster mode support** (if needed)
+
+**PM2 Commands:**
+
+- `npm run pm2:start` - Start scheduler
+- `npm run pm2:stop` - Stop scheduler
+- `npm run pm2:restart` - Restart scheduler
+- `npm run pm2:logs` - View logs (Ctrl+C to exit)
+- `npm run pm2:status` - Check status
+- `npm run pm2:delete` - Remove from PM2
+- `pm2 save` - Save process list
+- `pm2 resurrect` - Restore saved processes after reboot
+
+#### Option 2: Windows Task Scheduler
+
+```powershell
+# Run as Administrator
+npm run install-task
+```
+
+Creates Windows Task Scheduler entry that:
+
+- Auto-starts on system boot
+- Runs scheduler.js continuously
+- Restarts up to 3 times on failure
+- Uses current user's credentials
+
+## Environment Variables (.env)
+
+### Required
+
+```env
+LOGIN_URL=https://yume.nigaxo.com/login
+LOGIN_USERNAME=your_username
+LOGIN_PASSWORD=your_password
+API_ENDPOINT=https://yume.nigaxo.com/agent/winloss-new/data
+```
+
+### Optional - Proxy (Cloudflare bypass)
+
+```env
+PROXY_SERVER=your.proxy.server:port
+PROXY_USERNAME=proxy_username
+PROXY_PASSWORD=proxy_password
+```
+
+### Optional - Backblaze B2 (Cloud storage)
+
+```env
+B2_BUCKET_NAME=ymagentsdata
+B2_ENDPOINT=s3.us-west-004.backblazeb2.com
+B2_KEY_ID=your_key_id
+B2_APPLICATION_KEY=your_key
+```
+
+### Optional - PostgreSQL Database
+
+```env
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=yume_scraper
+DB_USER=postgres
+DB_PASSWORD=your_password
+```
+
+**Database Setup:**
+
+1. Install PostgreSQL
+2. Create database: `CREATE DATABASE yume_scraper;`
+3. Run schema: `psql -U postgres -d yume_scraper -f schema.sql`
+4. Configure .env with credentials
+5. Scraper automatically saves to database when configured
+
+See [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) for complete setup and query examples.
+
+## Integration Points
+
+### External Dependencies
+
+- **Playwright**: Chromium browser automation with stealth args for bot detection bypass
+- **node-cron**: Schedule execution using cron syntax (e.g., `*/10 * * * *`)
+- **date-fns**: Date formatting (format, subDays)
+- **@aws-sdk/client-s3**: S3-compatible upload to Backblaze B2
+- **pg**: PostgreSQL client for database operations
+
+### Data Storage
+
+1. **JSON Files**: Raw API response saved to `output/YYYY/MM/DD/agent-winloss/{interval}/`
+2. **HTML Files**: Enhanced page HTML with CSS fixes for offline viewing
+3. **PostgreSQL**: Structured data with indexes, views, and audit trail
+4. **Backblaze B2**: Optional cloud backup of JSON/HTML files
+
+### API Communication
+
+Scraper posts to `/agent/winloss-new/data` with:
+
+```javascript
+{
+  agent: "",
+  date_from: "2025-12-21",
+  date_to: "2025-12-21",
+  limit: NaN,
+  start: NaN,
+  sort: "",
+  order: "",
+  _token: "extracted_csrf_token"
+}
+```
+
+**Response:** JSON with agent records containing `account`, `register`, `active`, `deposit`, `withdrawal`, `stake`, `validstake`, `winloss`, `netpnl`, etc.
+
+## Code Modification Guidelines
+
+### Adding New Scrapers
+
+Follow the established pattern:
+
+1. Implement session management (reuse `loadCookies`, `saveCookies`, `isSessionValid`)
+2. Extract CSRF token before API calls
+3. Use `log()` function for all console output (auto-saves to scraper.log)
+4. Save output using date-based directory structure
+5. Add optional B2 upload with `uploadToB2()`
+
+### Modifying Scheduler
+
+Interval folder mapping is in `scheduler.js` (lines 23-40). Add new intervals:
+
+```javascript
+const intervals = {
+  "*/10 * * * *": "10m",
+  "0 * * * *": "1hr",
+  // Add custom schedules here
+};
+```
+
+### Changing Output Format
+
+Both JSON and HTML are saved:
+
+- **JSON**: Raw API response for programmatic access
+- **HTML**: Enhanced page HTML with injected CSS fixes (lines 1120-1135) for offline viewing
+
+## Windows-Specific Considerations
+
+- Uses PowerShell for Task Scheduler setup (`install-task-scheduler.ps1`)
+- Batch file wrapper `run-scheduler.bat` for double-click execution
+- File paths use backslashes `\` but are normalized to `/` for S3 keys (line 923)
+- Scheduler must run continuously; Windows Task Scheduler ensures persistence across reboots
+
+## Crash Recovery & Resilience
+
+### PM2 Recovery (Recommended)
+
+1. **Process crashes**: PM2 automatically restarts
+   - Up to 10 restart attempts with exponential backoff
+   - Configured in `ecosystem.config.cjs`
+2. **Server reboots**: PM2 auto-starts if startup script is enabled
+   - Run `pm2 startup` and `pm2 save` to configure
+3. **Manual intervention**: `pm2 resurrect` restores all saved processes
+4. **Health monitoring**: Built-in monitoring with `pm2 monit`
+
+### Windows Task Scheduler Recovery
+
+1. **Process crashes** (scheduler.js dies): Windows Task Scheduler restarts it automatically
+   - Retries up to 3 times with 1-minute intervals
+   - Configured in `install-task-scheduler.ps1` lines 33-36
+2. **Server reboots**: Scheduler auto-starts at Windows boot
+   - Configured via `-AtStartup` trigger (line 29)
+3. **Scraper execution failures**: Scheduler catches errors and continues running
+   - Individual scrape failures don't crash the scheduler process
+   - Next scheduled run proceeds normally (lines 115-127 in scheduler.js)
+4. **Unhandled exceptions**: Process-level error handlers prevent scheduler crashes
+   - `uncaughtException` and `unhandledRejection` handlers keep scheduler alive
+
+### Recovery Timeline
+
+- **PM2 process crash**: Immediate restart with exponential backoff (100ms initial delay)
+- **Task Scheduler process crash**: Restarts within 1 minute (up to 3 attempts)
+- **Server reboot (PM2)**: Starts immediately if startup script enabled
+- **Server reboot (Task Scheduler)**: Starts within ~30 seconds of Windows boot
+- **Scraper failure**: Next cron execution proceeds on schedule (no delay)
+
+## Common Pitfalls
+
+1. **Session cookies not loading**: Check that `session-cookies.json` has valid format and cookies haven't expired globally
+2. **CSRF token extraction fails**: Target page structure changed - add new extraction strategy in `extractCsrfToken()`
+3. **Cron schedule syntax**: Windows PowerShell requires escaping or quotes: `--schedule="*/10 * * * *"` (not `*/10`)
+4. **B2 upload fails silently**: Check that all B2 env vars are set; failure only logs warning, doesn't halt execution
+5. **Scheduler repeatedly crashes**: If all 3 restart attempts fail, manually check `scraper.log` and restart task: `Start-ScheduledTask -TaskName "YumeAgentWinlossScraper"`

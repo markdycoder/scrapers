@@ -6,9 +6,19 @@
   "main": "scraper.js",
   "scripts": {
     "start": "node scraper.js",
+    "start:dev": "cross-env NODE_ENV=development node scraper.js",
+    "start:prod": "cross-env NODE_ENV=production node scraper.js",
     "scheduler": "node scheduler.js",
     "install-browser": "npx playwright install chromium",
-    "install-task": "powershell -ExecutionPolicy Bypass -File install-task-scheduler.ps1"
+    "install-task": "powershell -ExecutionPolicy Bypass -File install-task-scheduler.ps1",
+    "pm2:start": "pm2 start ecosystem.config.cjs",
+    "pm2:start:prod": "pm2 start ecosystem.config.cjs --env production",
+    "pm2:stop": "pm2 stop yume-scraper-scheduler",
+    "pm2:restart": "pm2 restart yume-scraper-scheduler",
+    "pm2:delete": "pm2 delete yume-scraper-scheduler",
+    "pm2:logs": "pm2 logs yume-scraper-scheduler",
+    "pm2:status": "pm2 status yume-scraper-scheduler",
+    "pm2:monit": "pm2 monit"
   },
   "keywords": [
     "scraper",
@@ -22,6 +32,8 @@
     "dotenv": "^16.3.1",
     "date-fns": "^2.30.0",
     "node-cron": "^3.0.3",
-    "@aws-sdk/client-s3": "^3.478.0"
+    "@aws-sdk/client-s3": "^3.478.0",
+    "pg": "^8.11.3",
+    "cross-env": "^7.0.3"
   }
 }
