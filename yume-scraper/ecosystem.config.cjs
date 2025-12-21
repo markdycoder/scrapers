@@ -8,7 +8,7 @@ module.exports = {
       script: "scheduler.js",
       interpreter: "node",
       // Schedule: Every 5 minutes for production
-      args: "--schedule=*/5 * * * *",
+      args: '--schedule="*/5 * * * *"',
       // Environment variables (can also use .env file)
       env: {
         NODE_ENV: "development",

@@ -9,7 +9,8 @@ function parseArguments() {
   const args = process.argv.slice(2);
   const scheduleArg = args
     .find((arg) => arg.startsWith("--schedule="))
-    ?.split("=")[1];
+    ?.split("=")[1]
+    ?.replace(/^["']|["']$/g, ""); // Remove surrounding quotes
 
   return {
     schedule: scheduleArg || "0 * * * *", // Default: every hour
