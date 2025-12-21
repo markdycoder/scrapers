@@ -5,6 +5,7 @@ import { writeFile, mkdir, appendFile, readFile } from "fs/promises";
 import { existsSync } from "fs";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { readFile as readFileSync } from "fs/promises";
+import { initDatabase, saveAgentWinloss, closeDatabase } from "./database.js";
 
 // Load environment variables
 dotenv.config();
@@ -994,6 +995,24 @@ async function main() {
 
     await log(`Date range: ${dateFrom} to ${dateTo}`);
 
+    // Test database connection if configured
+    const db = initDatabase();
+    if (db) {
+      try {
+        await log("🔍 Testing database connection...");
+        const client = await db.connect();
+        const result = await client.query("SELECT NOW()");
+        client.release();
+        await log(
+          `✅ Database connected: ${process.env.DB_NAME}@${process.env.DB_HOST}`
+        );
+      } catch (dbError) {
+        await log(`❌ Database connection failed: ${dbError.message}`);
+        await log("❌ Cannot proceed without database connection");
+        throw new Error(`Database connection failed: ${dbError.message}`);
+      }
+    }
+
     // Launch browser
     browser = await launchBrowser(CONFIG);
     context = await browser.newContext();
@@ -1141,6 +1160,22 @@ async function main() {
     await log(`   📄 JSON: ${files.jsonFilename}`);
     await log(`   🌐 HTML: ${files.htmlFilename}`);
 
+    // Save to database if configured
+    try {
+      const db = initDatabase();
+      if (db) {
+        const dbResult = await saveAgentWinloss(data, dateFrom, dateTo);
+        await log(
+          `💾 Database: ${dbResult.saved} records saved${
+            dbResult.summary ? " (+ summary)" : ""
+          }`
+        );
+      }
+    } catch (dbError) {
+      await log(`⚠️  Database save failed: ${dbError.message}`);
+      // Continue execution even if database save fails
+    }
+
     const elapsedTime = ((Date.now() - startTime) / 1000).toFixed(2);
     await log(`⏱️  Total execution time: ${elapsedTime} seconds`);
     await log("=== Scraper completed successfully ===");
@@ -1153,6 +1188,7 @@ async function main() {
   } finally {
     if (context) await context.close();
     if (browser) await browser.close();
+    await closeDatabase();
   }
 }
 
