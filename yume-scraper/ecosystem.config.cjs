@@ -7,8 +7,8 @@ module.exports = {
       name: "yume-scraper-scheduler",
       script: "scheduler.js",
       interpreter: "node",
-      // Schedule: Default is every hour, override with --schedule argument
-      args: "",
+      // Schedule: Every 5 minutes for production
+      args: '--schedule="*/5 * * * *"',
       // Environment variables (can also use .env file)
       env: {
         NODE_ENV: "development",

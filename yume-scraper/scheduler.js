@@ -158,7 +158,7 @@ function calculateNextRunDelay(cronSchedule) {
     const minutesSinceHour = currentMinute % interval;
     const minutesToNext =
       minutesSinceHour === 0 && currentSecond === 0
-        ? 0
+        ? interval // Next interval, not current
         : interval - minutesSinceHour;
     nextMinute = (currentMinute + minutesToNext) % 60;
   } else if (minutePart === "0") {

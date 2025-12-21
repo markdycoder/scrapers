@@ -1,5 +1,31 @@
 # Yume Agent Winloss Scraper - AI Development Guide
 
+## Quick Reference
+
+**Purpose:** Automated web scraper for Yume gaming platform agent performance data using Playwright.
+
+**Key Files:**
+
+- `scraper.js` - Main scraper (auth, CSRF extraction, data fetching)
+- `scheduler.js` - Cron scheduler for automated execution
+- `database.js` - PostgreSQL integration
+- `ecosystem.config.cjs` - PM2 configuration
+
+**Common Commands:**
+
+```bash
+npm start                    # One-time scrape
+npm run pm2:start           # Production deployment (recommended)
+node scheduler.js --schedule="*/10 * * * *"  # Custom schedule
+```
+
+**Critical Patterns:**
+
+1. Session cookies reused to avoid repeated logins (`session-cookies.json`)
+2. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
+3. Output organized by date + interval: `output/YYYY/MM/DD/agent-winloss/{interval}/{json,html}/`
+4. Database save fails gracefully - JSON/HTML always saved
+
 ## Project Overview
 
 This is an automated web scraper that extracts agent performance data from Yume gaming platform using Playwright. It supports scheduled execution via node-cron and Windows Task Scheduler/PM2, with optional cloud storage and PostgreSQL database integration.
@@ -39,11 +65,14 @@ The scraper **reuses session cookies** to avoid repeated logins:
 Files are organized by date and execution interval:
 
 ```
-output/YYYY/MM/DD/agent-winloss/{interval}/YYYY-MM-DD-HH-MM.{json,html}
+output/YYYY/MM/DD/agent-winloss/{interval}/{json,html}/YYYY-MM-DD-HH-MM.{json,html}
 ```
 
 - `{interval}` is auto-determined from cron schedule: `1m`, `5m`, `10m`, `15m`, `30m`, `1hr`, `2hr`, `3hr`, `6hr`, `12hr`, `daily`, `manual`
-- Example: `output/2025/12/21/agent-winloss/10m/2025-12-21-05-50.json`
+- Example: `output/2025/12/21/agent-winloss/5m/json/2025-12-21-16-20.json`
+- Example: `output/2025/12/21/agent-winloss/5m/html/2025-12-21-16-20.html`
+
+**Note:** Recent updates have added separate `json/` and `html/` subdirectories within interval folders for better organization.
 
 **Why:** Enables time-series analysis and clear organization by execution frequency.
 
@@ -97,12 +126,15 @@ node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
 
 #### Option 1: PM2 (Recommended for Production)
 
+PM2 is the **recommended production deployment method** with superior reliability and monitoring.
+
 ```bash
 # Install PM2 globally (one-time setup)
 npm install -g pm2
 
 # Start the scheduler with PM2
-npm run pm2:start
+npm run pm2:start           # Development
+npm run pm2:start:prod      # Production (uses .env.production)
 
 # View logs
 npm run pm2:logs
@@ -115,26 +147,33 @@ pm2 save
 pm2 startup  # Follow the instructions to enable auto-start on boot
 ```
 
-PM2 provides:
+**PM2 Features:**
 
 - **Automatic restarts** on crashes (up to 10 attempts with exponential backoff)
 - **Log management** (rotated logs in `logs/` directory)
 - **Process monitoring** (CPU, memory usage)
 - **Zero-downtime restarts**
 - **Cluster mode support** (if needed)
+- **Startup script** for auto-start after server reboot
 
 **PM2 Commands:**
 
-- `npm run pm2:start` - Start scheduler
+- `npm run pm2:start` - Start scheduler (development)
+- `npm run pm2:start:prod` - Start scheduler (production)
 - `npm run pm2:stop` - Stop scheduler
 - `npm run pm2:restart` - Restart scheduler
 - `npm run pm2:logs` - View logs (Ctrl+C to exit)
 - `npm run pm2:status` - Check status
+- `npm run pm2:monit` - Real-time monitoring dashboard
 - `npm run pm2:delete` - Remove from PM2
 - `pm2 save` - Save process list
 - `pm2 resurrect` - Restore saved processes after reboot
 
+**Configuration:** See [ecosystem.config.cjs](../ecosystem.config.cjs) and [PM2_DEPLOYMENT.md](../PM2_DEPLOYMENT.md)
+
 #### Option 2: Windows Task Scheduler
+
+Alternative for Windows-only environments:
 
 ```powershell
 # Run as Administrator
@@ -148,11 +187,32 @@ Creates Windows Task Scheduler entry that:
 - Restarts up to 3 times on failure
 - Uses current user's credentials
 
+**Limitations:** Less robust than PM2, no built-in monitoring, Windows-specific.
+
+See [SCHEDULER_GUIDE.md](../SCHEDULER_GUIDE.md) for details.
+
 ## Environment Variables (.env)
+
+### Environment Management
+
+The project supports environment-specific configurations:
+
+- **`.env`** - Active configuration (not in git)
+- **`.env.example`** - Template with all available options
+- **`.env.development`** - Development-specific settings (local DB)
+- **`.env.production`** - Production-specific settings (remote DB)
+
+Use npm scripts for environment switching:
+
+```bash
+npm run start:dev   # Uses NODE_ENV=development
+npm run start:prod  # Uses NODE_ENV=production
+```
 
 ### Required
 
 ```env
+NODE_ENV=development
 LOGIN_URL=https://yume.nigaxo.com/login
 LOGIN_USERNAME=your_username
 LOGIN_PASSWORD=your_password
@@ -171,6 +231,7 @@ PROXY_PASSWORD=proxy_password
 
 ```env
 B2_BUCKET_NAME=ymagentsdata
+B2_BUCKET_ID=024f380fb3fa347d9db30f1e
 B2_ENDPOINT=s3.us-west-004.backblazeb2.com
 B2_KEY_ID=your_key_id
 B2_APPLICATION_KEY=your_key
@@ -181,12 +242,14 @@ B2_APPLICATION_KEY=your_key
 ```env
 DB_HOST=localhost
 DB_PORT=5432
-DB_NAME=yume_scraper
+DB_NAME=yume_scraper_dev
 DB_USER=postgres
 DB_PASSWORD=your_password
+DB_MAX_CONNECTIONS=10
+DB_SSL=false
 ```
 
-**Database Setup:**
+**Database Setup Quick Start:**
 
 1. Install PostgreSQL
 2. Create database: `CREATE DATABASE yume_scraper;`
@@ -194,7 +257,15 @@ DB_PASSWORD=your_password
 4. Configure .env with credentials
 5. Scraper automatically saves to database when configured
 
-See [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) for complete setup and query examples.
+**Database Error Handling:**
+
+The scraper validates database connection on startup - if connection fails, the process exits with an error. However, if database save fails during execution, the scraper continues and still saves JSON/HTML files. This ensures data is never lost even if database is temporarily unavailable.
+
+**Documentation:**
+
+- [DATABASE_QUICKSTART.md](../DATABASE_QUICKSTART.md) - Fast setup guide
+- [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) - Complete reference with queries
+- [DATABASE_ENVIRONMENTS.md](../DATABASE_ENVIRONMENTS.md) - Dev/prod configurations
 
 ## Integration Points
 
@@ -208,8 +279,8 @@ See [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) for complete setup and query examp
 
 ### Data Storage
 
-1. **JSON Files**: Raw API response saved to `output/YYYY/MM/DD/agent-winloss/{interval}/`
-2. **HTML Files**: Enhanced page HTML with CSS fixes for offline viewing
+1. **JSON Files**: Raw API response saved to `output/YYYY/MM/DD/agent-winloss/{interval}/json/`
+2. **HTML Files**: Enhanced page HTML with CSS fixes for offline viewing in `html/` subdirectory
 3. **PostgreSQL**: Structured data with indexes, views, and audit trail
 4. **Backblaze B2**: Optional cloud backup of JSON/HTML files
 
@@ -258,10 +329,30 @@ const intervals = {
 
 ### Changing Output Format
 
-Both JSON and HTML are saved:
+Both JSON and HTML are saved in separate subdirectories:
 
 - **JSON**: Raw API response for programmatic access
-- **HTML**: Enhanced page HTML with injected CSS fixes (lines 1120-1135) for offline viewing
+- **HTML**: Enhanced page HTML with injected CSS fixes for offline viewing
+
+**CSS Injection Pattern (lines 1120-1140 in scraper.js):**
+
+The scraper injects CSS into captured HTML to fix rendering issues in offline mode:
+
+```javascript
+const fixedHtml = pageHtml.replace(
+  "</head>",
+  `<style>
+  body { overflow: auto !important; }
+  .datagrid-body { margin-top: 0 !important; overflow: auto !important; }
+  .datagrid-view1 { overflow: auto !important; top: 9rem !important; }
+  .datagrid-view2 { overflow: auto !important; top: 9rem !important; }
+  /* ... more fixes ... */
+</style>
+</head>`
+);
+```
+
+This fixes negative margins and hidden rows that only work when loaded via the original server.
 
 ## Windows-Specific Considerations
 
