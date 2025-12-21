@@ -955,19 +955,22 @@ async function saveOutput(
   const dateStr = format(now, "yyyy-MM-dd");
   const timeStr = format(now, "HH-mm");
 
-  const outputDir = `output/${year}/${month}/${day}/agent-winloss/${interval}`;
+  const baseDir = `output/${year}/${month}/${day}/agent-winloss/${interval}`;
+  const jsonDir = `${baseDir}/json`;
+  const htmlDir = `${baseDir}/html`;
 
-  // Create output directory
-  await mkdir(outputDir, { recursive: true });
+  // Create output directories
+  await mkdir(jsonDir, { recursive: true });
+  await mkdir(htmlDir, { recursive: true });
 
   // Save JSON file
-  const jsonFilename = `${outputDir}/${dateStr}-${timeStr}.json`;
+  const jsonFilename = `${jsonDir}/${dateStr}-${timeStr}.json`;
   const jsonContent = JSON.stringify(data, null, 2);
   await writeFile(jsonFilename, jsonContent);
   await log(`💾 JSON saved: ${jsonFilename}`);
 
   // Save actual page HTML
-  const htmlFilename = `${outputDir}/${dateStr}-${timeStr}.html`;
+  const htmlFilename = `${htmlDir}/${dateStr}-${timeStr}.html`;
   await writeFile(htmlFilename, pageHtml);
   await log(`💾 HTML saved: ${htmlFilename}`);
 
