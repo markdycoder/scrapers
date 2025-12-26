@@ -3,254 +3,351 @@ import { spawn } from "child_process";
 import { format } from "date-fns";
 
 /**
- * Parse command-line arguments
+ * Multi-Scraper Scheduler with Priority Queue
+ * Follows best practices and SOLID principles
+ *
+ * Features:
+ * - Multiple scrapers with independent schedules
+ * - Priority-based execution queue
+ * - Non-blocking: queues overlap, doesn't interrupt running scrapers
+ * - Graceful error handling
  */
-function parseArguments() {
-  const args = process.argv.slice(2);
-  const scheduleArg = args
-    .find((arg) => arg.startsWith("--schedule="))
-    ?.split("=")[1]
-    ?.replace(/^["']|["']$/g, ""); // Remove surrounding quotes
+class ScraperScheduler {
+  constructor() {
+    this.scrapers = new Map();
+    this.runningScrapers = new Set();
+    this.queue = [];
+  }
 
-  return {
-    schedule: scheduleArg || "0 * * * *", // Default: every hour
-  };
-}
+  /**
+   * Register a scraper with schedule and priority
+   */
+  registerScraper(config) {
+    const {
+      name,
+      script,
+      schedule,
+      priority = 0,
+      description,
+      interval,
+    } = config;
 
-/**
- * Get interval folder name from cron schedule
- */
-function getIntervalFolder(cronSchedule) {
-  const intervals = {
-    "* * * * *": "1m",
-    "*/5 * * * *": "5m",
-    "*/10 * * * *": "10m",
-    "*/15 * * * *": "15m",
-    "*/30 * * * *": "30m",
-    "0 * * * *": "1hr",
-    "0 */2 * * *": "2hr",
-    "0 */3 * * *": "3hr",
-    "0 */6 * * *": "6hr",
-    "0 */12 * * *": "12hr",
-    "0 0 * * *": "daily",
-    "0 12 * * *": "daily",
-  };
+    if (!cron.validate(schedule)) {
+      throw new Error(`Invalid cron schedule for ${name}: ${schedule}`);
+    }
 
-  return intervals[cronSchedule] || "custom";
-}
-
-/**
- * Get human-readable description of cron schedule
- */
-function getScheduleDescription(cronSchedule) {
-  const descriptions = {
-    "* * * * *": "Every minute",
-    "*/5 * * * *": "Every 5 minutes",
-    "*/10 * * * *": "Every 10 minutes",
-    "*/15 * * * *": "Every 15 minutes",
-    "*/30 * * * *": "Every 30 minutes",
-    "0 * * * *": "Every hour",
-    "0 */2 * * *": "Every 2 hours",
-    "0 */3 * * *": "Every 3 hours",
-    "0 */6 * * *": "Every 6 hours",
-    "0 */12 * * *": "Every 12 hours",
-    "0 0 * * *": "Daily at midnight",
-    "0 12 * * *": "Daily at noon",
-  };
-
-  return descriptions[cronSchedule] || cronSchedule;
-}
-
-/**
- * Log message with timestamp
- */
-function log(message) {
-  const timestamp = format(new Date(), "yyyy-MM-dd HH:mm:ss");
-  console.log(`[${timestamp}] ${message}`);
-}
-
-/**
- * Run the scraper
- */
-async function runScraper(interval, cronSchedule) {
-  const startTime = new Date();
-  log("🚀 Starting scheduled scraper run...");
-
-  return new Promise((resolve, reject) => {
-    const child = spawn("node", ["scraper.js", `--interval=${interval}`], {
-      cwd: process.cwd(),
-      stdio: "inherit", // Stream output directly to parent process
+    this.scrapers.set(name, {
+      name,
+      script,
+      schedule,
+      priority,
+      interval: interval || this.getIntervalFromSchedule(schedule),
+      description: description || schedule,
+      task: null,
     });
 
-    child.on("close", (code) => {
-      const duration = ((new Date() - startTime) / 1000).toFixed(2);
+    this.log(`📝 Registered scraper: ${name}`);
+    this.log(`   Schedule: ${description || schedule}`);
+    this.log(
+      `   Priority: ${priority} (${priority === 1 ? "HIGH" : "NORMAL"})`
+    );
+  }
 
-      if (code === 0) {
-        log(`✅ Scraper completed in ${duration}s`);
+  /**
+   * Get interval folder name from cron schedule
+   */
+  getIntervalFromSchedule(cronSchedule) {
+    const intervals = {
+      "* * * * *": "1m",
+      "*/5 * * * *": "5m",
+      "*/10 * * * *": "10m",
+      "*/15 * * * *": "15m",
+      "*/30 * * * *": "30m",
+      "0 * * * *": "1hr",
+      "0 */2 * * *": "2hr",
+      "0 */3 * * *": "3hr",
+      "0 */6 * * *": "6hr",
+      "0 */12 * * *": "12hr",
+      "0 0 * * *": "daily",
+      "0 12 * * *": "daily",
+    };
 
-        // Calculate next run time based on cron schedule
-        const delayMs = calculateNextRunDelay(cronSchedule);
-        const delaySeconds = Math.floor(delayMs / 1000);
-        const nextRun = new Date(Date.now() + delayMs);
-        log(
-          `⏰ Next scheduled run: ${format(
-            nextRun,
-            "HH:mm:ss"
-          )} (in ${delaySeconds}s)`
-        );
-        resolve();
-      } else {
-        log(`❌ Scraper failed after ${duration}s with exit code ${code}`);
+    return intervals[cronSchedule] || "custom";
+  }
 
-        // Calculate next run time based on cron schedule
-        const delayMs = calculateNextRunDelay(cronSchedule);
-        const delaySeconds = Math.floor(delayMs / 1000);
-        const nextRun = new Date(Date.now() + delayMs);
-        log(
-          `⏰ Next scheduled run: ${format(
-            nextRun,
-            "HH:mm:ss"
-          )} (in ${delaySeconds}s)`
-        );
-        reject(new Error(`Process exited with code ${code}`));
+  /**
+   * Start all registered scrapers
+   */
+  start() {
+    this.log("=".repeat(50));
+    this.log("🚀 Starting Multi-Scraper Scheduler");
+    this.log("=".repeat(50));
+
+    for (const [name, scraper] of this.scrapers) {
+      this.startScraper(name, scraper);
+    }
+
+    this.log("=".repeat(50));
+    this.log("✅ All scrapers scheduled");
+    this.log("Press Ctrl+C to stop the scheduler");
+    this.log("=".repeat(50));
+  }
+
+  /**
+   * Start individual scraper with cron schedule
+   */
+  startScraper(name, scraper) {
+    // Calculate initial delay to align with cron schedule
+    const delayMs = this.calculateNextRunDelay(scraper.schedule);
+    const nextRun = new Date(Date.now() + delayMs);
+
+    this.log(
+      `⏰ ${name}: First run at ${format(nextRun, "HH:mm:ss")} (in ${Math.floor(
+        delayMs / 1000
+      )}s)`
+    );
+
+    // Wait until aligned time, then start cron
+    setTimeout(() => {
+      this.log(`🎯 ${name}: Starting scheduled runs`);
+
+      // Run immediately at the aligned time
+      this.queueScraper(name, scraper);
+
+      // Schedule subsequent runs
+      scraper.task = cron.schedule(scraper.schedule, () => {
+        this.queueScraper(name, scraper);
+      });
+    }, delayMs);
+  }
+
+  /**
+   * Queue scraper for execution with priority handling
+   */
+  async queueScraper(name, scraper) {
+    const queueItem = {
+      name,
+      scraper,
+      priority: scraper.priority,
+      timestamp: Date.now(),
+    };
+
+    // Check if this scraper is already running
+    if (this.runningScrapers.has(name)) {
+      this.log(`⚠️  ${name}: Already running, skipping this execution`);
+      return;
+    }
+
+    // If no scrapers running, execute immediately
+    if (this.runningScrapers.size === 0) {
+      await this.executeScraper(queueItem);
+      return;
+    }
+
+    // Queue with priority (higher priority scrapers go first)
+    this.log(
+      `⏳ ${name}: Queued (${this.runningScrapers.size} running, ${this.queue.length} queued)`
+    );
+    this.queue.push(queueItem);
+
+    // Sort queue by priority (descending) and timestamp (ascending)
+    this.queue.sort((a, b) => {
+      if (b.priority !== a.priority) {
+        return b.priority - a.priority; // Higher priority first
       }
+      return a.timestamp - b.timestamp; // Earlier timestamp first
     });
-
-    child.on("error", (error) => {
-      const duration = ((new Date() - startTime) / 1000).toFixed(2);
-      log(`❌ Scraper failed after ${duration}s: ${error.message}`);
-      console.error(error);
-
-      // Calculate next run time based on cron schedule
-      const delayMs = calculateNextRunDelay(cronSchedule);
-      const delaySeconds = Math.floor(delayMs / 1000);
-      const nextRun = new Date(Date.now() + delayMs);
-      log(
-        `⏰ Next scheduled run: ${format(
-          nextRun,
-          "HH:mm:ss"
-        )} (in ${delaySeconds}s)`
-      );
-      reject(error);
-    });
-  });
-}
-
-/**
- * Calculate milliseconds until next aligned cron interval
- */
-function calculateNextRunDelay(cronSchedule) {
-  const now = new Date();
-  const currentMinute = now.getMinutes();
-  const currentSecond = now.getSeconds();
-
-  // Parse cron schedule to determine interval
-  const parts = cronSchedule.split(" ");
-  const minutePart = parts[0];
-
-  let nextMinute;
-
-  if (minutePart === "*") {
-    // Every minute - next minute mark
-    nextMinute = (currentMinute + 1) % 60;
-  } else if (minutePart.startsWith("*/")) {
-    // Every N minutes - find next aligned minute
-    const interval = parseInt(minutePart.substring(2));
-    const minutesSinceHour = currentMinute % interval;
-    const minutesToNext =
-      minutesSinceHour === 0 && currentSecond === 0
-        ? interval // Next interval, not current
-        : interval - minutesSinceHour;
-    nextMinute = (currentMinute + minutesToNext) % 60;
-  } else if (minutePart === "0") {
-    // Top of hour - next hour
-    nextMinute = 0;
-  } else {
-    // Specific minute
-    nextMinute = parseInt(minutePart);
   }
 
-  // Calculate delay
-  let delayMinutes = nextMinute - currentMinute;
-  if (delayMinutes <= 0) {
-    delayMinutes += 60;
-  }
+  /**
+   * Execute scraper
+   */
+  async executeScraper(queueItem) {
+    const { name, scraper } = queueItem;
+    const startTime = Date.now();
 
-  const delaySeconds = delayMinutes * 60 - currentSecond;
-  return delaySeconds * 1000;
-}
+    this.runningScrapers.add(name);
+    this.log(`🚀 ${name}: Starting execution...`);
 
-/**
- * Start the cron scheduler
- */
-function startScheduler(cronSchedule) {
-  // Validate cron expression
-  if (!cron.validate(cronSchedule)) {
-    log(`❌ Invalid cron schedule: "${cronSchedule}"`);
-    log("📖 Examples:");
-    log("   * * * * *        - Every minute");
-    log("   */5 * * * *      - Every 5 minutes");
-    log("   */15 * * * *     - Every 15 minutes");
-    log("   0 * * * *        - Every hour");
-    log("   0 */2 * * *      - Every 2 hours");
-    process.exit(1);
-  }
+    const args = scraper.interval ? [`--interval=${scraper.interval}`] : [];
 
-  const interval = getIntervalFolder(cronSchedule);
+    return new Promise((resolve) => {
+      const child = spawn("node", [scraper.script, ...args], {
+        cwd: process.cwd(),
+        stdio: "inherit",
+      });
 
-  log("⏰ Starting cron scheduler...");
-  log(`📅 Schedule: ${getScheduleDescription(cronSchedule)} (${cronSchedule})`);
-  log(`📂 Interval folder: ${interval}`);
+      child.on("close", async (code) => {
+        const duration = ((Date.now() - startTime) / 1000).toFixed(2);
+        this.runningScrapers.delete(name);
 
-  // Calculate delay to next aligned interval
-  const delayMs = calculateNextRunDelay(cronSchedule);
-  const delaySeconds = Math.floor(delayMs / 1000);
-  const nextRun = new Date(Date.now() + delayMs);
+        if (code === 0) {
+          this.log(`✅ ${name}: Completed in ${duration}s`);
+        } else {
+          this.log(`❌ ${name}: Failed after ${duration}s (exit code ${code})`);
+        }
 
-  log(
-    `🕐 Next run at ${format(nextRun, "HH:mm:ss")} (in ${delaySeconds} seconds)`
-  );
-  log("Press Ctrl+C to stop the scheduler");
-  log("=====================================");
+        // Process next in queue
+        await this.processQueue();
 
-  // Wait until the next aligned interval, then start cron
-  setTimeout(() => {
-    log(`🚀 Starting scheduled runs at ${format(new Date(), "HH:mm:ss")}`);
+        resolve();
+      });
 
-    // Run immediately at the aligned time
-    runScraper(interval, cronSchedule);
+      child.on("error", async (error) => {
+        const duration = ((Date.now() - startTime) / 1000).toFixed(2);
+        this.runningScrapers.delete(name);
+        this.log(`❌ ${name}: Error after ${duration}s - ${error.message}`);
 
-    // Then schedule subsequent runs
-    const task = cron.schedule(cronSchedule, async () => {
-      await runScraper(interval, cronSchedule);
+        // Process next in queue
+        await this.processQueue();
+
+        resolve();
+      });
     });
-  }, delayMs);
+  }
+
+  /**
+   * Process next item in queue
+   */
+  async processQueue() {
+    if (this.queue.length === 0) {
+      return;
+    }
+
+    // Get highest priority item
+    const nextItem = this.queue.shift();
+
+    // Check if this scraper is already running (race condition check)
+    if (this.runningScrapers.has(nextItem.name)) {
+      this.log(`⚠️  ${nextItem.name}: Already running when dequeued, skipping`);
+      await this.processQueue(); // Try next in queue
+      return;
+    }
+
+    this.log(
+      `▶️  ${nextItem.name}: Starting from queue (${this.queue.length} remaining)`
+    );
+    await this.executeScraper(nextItem);
+  }
+
+  /**
+   * Calculate milliseconds until next aligned cron interval
+   */
+  calculateNextRunDelay(cronSchedule) {
+    const now = new Date();
+    const currentMinute = now.getMinutes();
+    const currentSecond = now.getSeconds();
+
+    const parts = cronSchedule.split(" ");
+    const minutePart = parts[0];
+
+    let nextMinute;
+
+    if (minutePart === "*") {
+      // Every minute - next minute mark
+      nextMinute = (currentMinute + 1) % 60;
+    } else if (minutePart.startsWith("*/")) {
+      // Every N minutes - find next aligned minute
+      const interval = parseInt(minutePart.substring(2));
+      const minutesSinceHour = currentMinute % interval;
+      const minutesToNext =
+        minutesSinceHour === 0 && currentSecond === 0
+          ? interval
+          : interval - minutesSinceHour;
+      nextMinute = (currentMinute + minutesToNext) % 60;
+    } else if (minutePart === "0") {
+      // Top of hour - next hour
+      nextMinute = 0;
+    } else {
+      // Specific minute
+      nextMinute = parseInt(minutePart);
+    }
+
+    // Calculate delay
+    let delayMinutes = nextMinute - currentMinute;
+    if (delayMinutes <= 0) {
+      delayMinutes += 60;
+    }
+
+    const delaySeconds = delayMinutes * 60 - currentSecond;
+    return delaySeconds * 1000;
+  }
+
+  /**
+   * Log message with timestamp
+   */
+  log(message) {
+    const timestamp = format(new Date(), "yyyy-MM-dd HH:mm:ss");
+    console.log(`[${timestamp}] ${message}`);
+  }
+
+  /**
+   * Stop all scrapers
+   */
+  stop() {
+    this.log("⚠️  Stopping all scrapers...");
+
+    for (const [name, scraper] of this.scrapers) {
+      if (scraper.task) {
+        scraper.task.stop();
+        this.log(`✓ Stopped ${name}`);
+      }
+    }
+
+    this.log("✅ All scrapers stopped");
+  }
 }
 
-// Parse arguments and start the scheduler
-const { schedule } = parseArguments();
-startScheduler(schedule);
+// ============================================
+// Configuration
+// ============================================
+
+const scheduler = new ScraperScheduler();
+
+// Register scrapers with priorities (higher number = higher priority)
+scheduler.registerScraper({
+  name: "summary",
+  script: "summary.js",
+  schedule: "* * * * *", // Every minute
+  priority: 1, // HIGH priority
+  description: "Every minute (HIGH PRIORITY)",
+});
+
+scheduler.registerScraper({
+  name: "agent-winloss",
+  script: "agent-winloss.js",
+  schedule: "*/5 * * * *", // Every 5 minutes
+  priority: 0, // NORMAL priority
+  description: "Every 5 minutes",
+});
+
+// Start scheduler
+scheduler.start();
 
 // Handle graceful shutdown
 process.on("SIGINT", () => {
-  log("\n⚠️  Received SIGINT, shutting down scheduler...");
+  console.log("\n");
+  scheduler.stop();
   process.exit(0);
 });
 
 process.on("SIGTERM", () => {
-  log("\n⚠️  Received SIGTERM, shutting down scheduler...");
+  console.log("\n");
+  scheduler.stop();
   process.exit(0);
 });
 
 // Handle unhandled errors to prevent crashes
 process.on("uncaughtException", (error) => {
-  log(`\n❌ Uncaught Exception: ${error.message}`);
+  scheduler.log(`\n❌ Uncaught Exception: ${error.message}`);
   console.error(error.stack);
-  log("⚠️  Scheduler will continue running...");
+  scheduler.log("⚠️  Scheduler will continue running...");
 });
 
 process.on("unhandledRejection", (reason, promise) => {
-  log(`\n❌ Unhandled Promise Rejection: ${reason}`);
+  scheduler.log(`\n❌ Unhandled Promise Rejection: ${reason}`);
   console.error("Promise:", promise);
-  log("⚠️  Scheduler will continue running...");
+  scheduler.log("⚠️  Scheduler will continue running...");
 });
+
+export default ScraperScheduler;
