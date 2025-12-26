@@ -172,10 +172,106 @@ ORDER BY date_from DESC, netpnl DESC;
 -- GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO your_username;
 -- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO your_username;
 
+-- Summary Table (Combined Transaction & Winlose Data)
+CREATE TABLE IF NOT EXISTS summary (
+    id BIGSERIAL PRIMARY KEY,
+    
+    -- Date Information
+    date_from DATE NOT NULL,
+    date_to DATE NOT NULL,
+    
+    -- Winlose Metrics
+    winloss NUMERIC(15, 5) DEFAULT 0.00000,
+    valid NUMERIC(15, 5) DEFAULT 0.00000,
+    
+    -- Member Metrics
+    register INTEGER DEFAULT 0,
+    onlineMember INTEGER DEFAULT 0,
+    activePlayer INTEGER DEFAULT 0,
+    memberCount INTEGER DEFAULT 0,
+    
+    -- Deposit Metrics
+    depositMember INTEGER DEFAULT 0,
+    depositCount INTEGER DEFAULT 0,
+    depositAmount NUMERIC(15, 5) DEFAULT 0.00000,
+    
+    -- Withdrawal Metrics
+    withdrawMember INTEGER DEFAULT 0,
+    withdrawCount INTEGER DEFAULT 0,
+    withdrawAmount NUMERIC(15, 5) DEFAULT 0.00000,
+    
+    -- Bonus Metrics
+    bonusMember INTEGER DEFAULT 0,
+    bonusCount INTEGER DEFAULT 0,
+    bonusAmount NUMERIC(15, 5) DEFAULT 0.00000,
+    
+    -- Adjustment Metrics
+    adjustmentMember INTEGER DEFAULT 0,
+    adjustmentCount INTEGER DEFAULT 0,
+    adjustmentAmount NUMERIC(15, 5) DEFAULT 0.00000,
+    
+    -- Metadata
+    scraped_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Raw JSON for reference
+    raw_data JSONB,
+    
+    -- Ensure unique entries per date range per scrape
+    CONSTRAINT unique_summary_combined_date_range UNIQUE (date_from, date_to, scraped_at)
+);
+
+-- Create indexes for summary table
+CREATE INDEX IF NOT EXISTS idx_summary_date_from ON summary(date_from);
+CREATE INDEX IF NOT EXISTS idx_summary_date_to ON summary(date_to);
+CREATE INDEX IF NOT EXISTS idx_summary_scraped_at ON summary(scraped_at DESC);
+CREATE INDEX IF NOT EXISTS idx_summary_winloss ON summary(winloss);
+CREATE INDEX IF NOT EXISTS idx_summary_active_player ON summary(activePlayer);
+CREATE INDEX IF NOT EXISTS idx_summary_member_count ON summary(memberCount);
+
+-- Create index on JSONB column for flexible querying
+CREATE INDEX IF NOT EXISTS idx_summary_raw_data ON summary USING GIN (raw_data);
+
+-- Create updated_at trigger for summary table
+CREATE TRIGGER update_summary_updated_at 
+    BEFORE UPDATE ON summary
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- Create a view for the latest summary data
+CREATE OR REPLACE VIEW latest_summary AS
+SELECT DISTINCT ON (date_from, date_to)
+    *
+FROM summary
+ORDER BY date_from, date_to, scraped_at DESC;
+
+-- Create a view for daily summary trends
+CREATE OR REPLACE VIEW daily_summary_trends AS
+SELECT 
+    date_from,
+    date_to,
+    winloss,
+    valid,
+    register,
+    activePlayer,
+    memberCount,
+    depositAmount,
+    withdrawAmount,
+    depositAmount + withdrawAmount as net_cashflow,
+    scraped_at
+FROM latest_summary
+ORDER BY date_from DESC;
+
 -- Comments for documentation
 COMMENT ON TABLE agent_winloss IS 'Stores individual agent winloss records from Yume platform';
 COMMENT ON TABLE agent_winloss_summary IS 'Stores aggregated summary/total data for each scrape';
+COMMENT ON TABLE summary IS 'Stores combined transaction and winlose summary data from daily reports';
 COMMENT ON COLUMN agent_winloss.account IS 'Contains HTML with agent name and link';
 COMMENT ON COLUMN agent_winloss.account_name IS 'Extracted plain text agent name for easier querying';
 COMMENT ON COLUMN agent_winloss.raw_data IS 'Complete JSON object as received from API';
 COMMENT ON COLUMN agent_winloss.scraped_at IS 'Timestamp when data was scraped (multiple entries per day possible)';
+COMMENT ON COLUMN summary.winloss IS 'Total winloss from all products (from winlose footer)';
+COMMENT ON COLUMN summary.valid IS 'Total valid stake from all products (from winlose footer)';
+COMMENT ON COLUMN summary.activePlayer IS 'Number of active players (from winlose footer member count)';
+COMMENT ON COLUMN summary.raw_data IS 'Complete JSON object with all summary data';
