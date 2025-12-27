@@ -90,6 +90,15 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
+-- Create last_updated_at trigger function
+CREATE OR REPLACE FUNCTION update_last_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.last_updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
 -- Create trigger to auto-update updated_at
 CREATE TRIGGER update_agent_winloss_updated_at 
     BEFORE UPDATE ON agent_winloss
@@ -313,7 +322,7 @@ CREATE INDEX IF NOT EXISTS idx_member_banks_raw_data ON member_banks USING GIN (
 CREATE TRIGGER update_member_banks_updated_at 
     BEFORE UPDATE ON member_banks
     FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+    EXECUTE FUNCTION update_last_updated_at_column();
 
 -- View for latest member banks data
 CREATE OR REPLACE VIEW latest_member_banks AS
@@ -386,7 +395,7 @@ CREATE INDEX IF NOT EXISTS idx_online_members_raw_data ON online_members USING G
 CREATE TRIGGER update_online_members_updated_at 
     BEFORE UPDATE ON online_members
     FOR EACH ROW
-    EXECUTE FUNCTION update_updated_at_column();
+    EXECUTE FUNCTION update_last_updated_at_column();
 
 -- View for latest online members data (most recent per member per day)
 CREATE OR REPLACE VIEW latest_online_members AS
@@ -444,3 +453,131 @@ COMMENT ON COLUMN online_members.location IS 'Full location string with IP and c
 COMMENT ON COLUMN online_members.date_from IS 'Start of monitoring period (00:00:00)';
 COMMENT ON COLUMN online_members.date_to IS 'End of monitoring period (23:59:59)';
 COMMENT ON COLUMN online_members.raw_data IS 'Complete JSON object as received from API';
+
+-- Member Inquiry Table
+CREATE TABLE IF NOT EXISTS member_inquiry (
+    id BIGSERIAL PRIMARY KEY,
+    
+    -- Member ID from API
+    account_id INTEGER NOT NULL,
+    member_id INTEGER,  -- Extracted from HTML
+    
+    -- Member Information
+    account TEXT NOT NULL,  -- Contains HTML with member link
+    username VARCHAR(255) NOT NULL,
+    fullname VARCHAR(255),
+    uid BIGINT,
+    mobile VARCHAR(50),
+    
+    -- Agent & Marketing
+    agent VARCHAR(255),
+    channel VARCHAR(100),
+    campaign VARCHAR(100),
+    domains VARCHAR(255),
+    
+    -- Financial Information
+    currency VARCHAR(10),
+    balance NUMERIC(15, 2) DEFAULT 0.00,
+    deposit_count INTEGER DEFAULT 0,
+    deposit_amount NUMERIC(15, 2) DEFAULT 0.00,
+    withdraw_count INTEGER DEFAULT 0,
+    withdraw_amount NUMERIC(15, 2) DEFAULT 0.00,
+    bonus TEXT,  -- Contains "count / amount" format
+    lastdeposit VARCHAR(50),
+    
+    -- Account Status & Dates
+    status TEXT,  -- Contains HTML badge
+    status_text VARCHAR(50),  -- Extracted plain text
+    birthday VARCHAR(50),
+    register TIMESTAMP WITH TIME ZONE,
+    lastlogin TIMESTAMP WITH TIME ZONE,
+    
+    -- Location Details
+    ip TEXT,  -- Contains IP and city
+    ip_address VARCHAR(100),
+    city VARCHAR(255),
+    
+    -- Date Range (from payload)
+    created_from DATE NOT NULL,
+    created_to DATE NOT NULL,
+    
+    -- Scraper Metadata
+    scraped_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Raw JSON for reference
+    raw_data JSONB,
+    
+    -- Unique constraint: account_id + register date + created_from
+    CONSTRAINT unique_member_inquiry UNIQUE (account_id, register, created_from)
+);
+
+-- Create indexes for member_inquiry
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_account_id ON member_inquiry(account_id);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_member_id ON member_inquiry(member_id);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_username ON member_inquiry(username);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_uid ON member_inquiry(uid);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_register ON member_inquiry(register DESC);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_lastlogin ON member_inquiry(lastlogin DESC);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_created_from ON member_inquiry(created_from);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_city ON member_inquiry(city);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_status_text ON member_inquiry(status_text);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_channel ON member_inquiry(channel);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_campaign ON member_inquiry(campaign);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_scraped_at ON member_inquiry(scraped_at DESC);
+CREATE INDEX IF NOT EXISTS idx_member_inquiry_raw_data ON member_inquiry USING GIN (raw_data);
+
+-- View for latest member inquiry data (most recent per member per day)
+CREATE OR REPLACE VIEW latest_member_inquiry AS
+SELECT DISTINCT ON (account_id, created_from)
+    account_id,
+    member_id,
+    username,
+    fullname,
+    uid,
+    mobile,
+    balance,
+    deposit_count,
+    deposit_amount,
+    withdraw_count,
+    withdraw_amount,
+    status_text,
+    register,
+    lastlogin,
+    city,
+    created_from,
+    scraped_at
+FROM member_inquiry
+ORDER BY account_id, created_from, register DESC;
+
+-- View for today's member inquiry
+CREATE OR REPLACE VIEW today_member_inquiry AS
+SELECT 
+    account_id,
+    member_id,
+    username,
+    fullname,
+    uid,
+    mobile,
+    balance,
+    deposit_count,
+    deposit_amount,
+    status_text,
+    register,
+    lastlogin,
+    city,
+    scraped_at
+FROM member_inquiry
+WHERE created_from = CURRENT_DATE
+ORDER BY register DESC;
+
+COMMENT ON TABLE member_inquiry IS 'Stores member inquiry data from Yume platform member search';
+COMMENT ON COLUMN member_inquiry.account IS 'Contains HTML with member account link';
+COMMENT ON COLUMN member_inquiry.account_id IS 'Unique account ID from API';
+COMMENT ON COLUMN member_inquiry.member_id IS 'Member ID extracted from account HTML';
+COMMENT ON COLUMN member_inquiry.uid IS 'Unique identifier from Yume system';
+COMMENT ON COLUMN member_inquiry.register IS 'Member registration timestamp';
+COMMENT ON COLUMN member_inquiry.lastlogin IS 'Last login timestamp';
+COMMENT ON COLUMN member_inquiry.ip IS 'Full IP string with city';
+COMMENT ON COLUMN member_inquiry.created_from IS 'Start of search period (YYYY-MM-DD)';
+COMMENT ON COLUMN member_inquiry.created_to IS 'End of search period (YYYY-MM-DD)';
+COMMENT ON COLUMN member_inquiry.raw_data IS 'Complete JSON object as received from API';

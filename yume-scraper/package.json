@@ -11,6 +11,7 @@
     "summary": "node summary.js",
     "member-banks": "node member-banks.js",
     "online-member": "node online-member.js",
+    "member-inquiry": "node member-inquiry.js",
     "scheduler": "node scheduler.js",
     "install-browser": "npx playwright install chromium",
     "install-task": "powershell -ExecutionPolicy Bypass -File install-task-scheduler.ps1",
