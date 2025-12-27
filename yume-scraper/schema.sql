@@ -330,11 +330,101 @@ SELECT DISTINCT ON (bank_id)
 FROM member_banks
 ORDER BY bank_id, scraped_at DESC;
 
+-- Online Members Table
+CREATE TABLE IF NOT EXISTS online_members (
+    id BIGSERIAL PRIMARY KEY,
+    
+    -- Member ID extracted from API
+    member_id INTEGER NOT NULL,
+    
+    -- Member Information
+    account TEXT NOT NULL,  -- Contains HTML with member link
+    username VARCHAR(255) NOT NULL,
+    fullname VARCHAR(255),
+    
+    -- Login Information
+    loginat TIMESTAMP WITH TIME ZONE NOT NULL,
+    
+    -- Location Details
+    location TEXT,  -- Contains IP and city
+    ip_address VARCHAR(100),
+    city VARCHAR(255),
+    
+    -- Device Information
+    device VARCHAR(50),
+    
+    -- Activity Count
+    count INTEGER DEFAULT 0,
+    count_html TEXT,  -- Contains HTML link
+    
+    -- Date Range (from payload)
+    date_from TIMESTAMP WITH TIME ZONE NOT NULL,
+    date_to TIMESTAMP WITH TIME ZONE NOT NULL,
+    
+    -- Scraper Metadata
+    scraped_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    last_updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Raw JSON for reference
+    raw_data JSONB,
+    
+    -- Unique constraint: member + loginat + date range
+    CONSTRAINT unique_online_member UNIQUE (member_id, loginat, date_from)
+);
+
+-- Create indexes for online_members
+CREATE INDEX IF NOT EXISTS idx_online_members_member_id ON online_members(member_id);
+CREATE INDEX IF NOT EXISTS idx_online_members_username ON online_members(username);
+CREATE INDEX IF NOT EXISTS idx_online_members_loginat ON online_members(loginat DESC);
+CREATE INDEX IF NOT EXISTS idx_online_members_date_from ON online_members(date_from);
+CREATE INDEX IF NOT EXISTS idx_online_members_city ON online_members(city);
+CREATE INDEX IF NOT EXISTS idx_online_members_device ON online_members(device);
+CREATE INDEX IF NOT EXISTS idx_online_members_scraped_at ON online_members(scraped_at DESC);
+CREATE INDEX IF NOT EXISTS idx_online_members_raw_data ON online_members USING GIN (raw_data);
+
+-- Create trigger to auto-update last_updated_at
+CREATE TRIGGER update_online_members_updated_at 
+    BEFORE UPDATE ON online_members
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- View for latest online members data (most recent per member per day)
+CREATE OR REPLACE VIEW latest_online_members AS
+SELECT DISTINCT ON (member_id, date_from)
+    member_id,
+    username,
+    fullname,
+    loginat,
+    city,
+    device,
+    count,
+    date_from,
+    scraped_at
+FROM online_members
+ORDER BY member_id, date_from, loginat DESC;
+
+-- View for today's online members
+CREATE OR REPLACE VIEW today_online_members AS
+SELECT 
+    member_id,
+    username,
+    fullname,
+    loginat,
+    city,
+    device,
+    count,
+    scraped_at
+FROM online_members
+WHERE date_from >= CURRENT_DATE
+  AND date_from < CURRENT_DATE + INTERVAL '1 day'
+ORDER BY loginat DESC;
+
 -- Comments for documentation
 COMMENT ON TABLE agent_winloss IS 'Stores individual agent winloss records from Yume platform';
 COMMENT ON TABLE agent_winloss_summary IS 'Stores aggregated summary/total data for each scrape';
 COMMENT ON TABLE summary IS 'Stores combined transaction and winlose summary data from daily reports';
 COMMENT ON TABLE member_banks IS 'Stores member bank account information from Yume platform';
+COMMENT ON TABLE online_members IS 'Stores hourly snapshots of online member activity from Yume platform';
 COMMENT ON COLUMN agent_winloss.account IS 'Contains HTML with agent name and link';
 COMMENT ON COLUMN agent_winloss.account_name IS 'Extracted plain text agent name for easier querying';
 COMMENT ON COLUMN agent_winloss.raw_data IS 'Complete JSON object as received from API';
@@ -347,3 +437,10 @@ COMMENT ON COLUMN member_banks.account_no IS 'Contains HTML with account number 
 COMMENT ON COLUMN member_banks.account_no_plain IS 'Extracted plain account number for easier querying';
 COMMENT ON COLUMN member_banks.bank_id IS 'Unique bank record ID from API (used for deduplication)';
 COMMENT ON COLUMN member_banks.raw_data IS 'Complete JSON object as received from API';
+COMMENT ON COLUMN online_members.account IS 'Contains HTML with member account link';
+COMMENT ON COLUMN online_members.member_id IS 'Unique member ID extracted from account HTML';
+COMMENT ON COLUMN online_members.loginat IS 'Timestamp when member logged in';
+COMMENT ON COLUMN online_members.location IS 'Full location string with IP and city';
+COMMENT ON COLUMN online_members.date_from IS 'Start of monitoring period (00:00:00)';
+COMMENT ON COLUMN online_members.date_to IS 'End of monitoring period (23:59:59)';
+COMMENT ON COLUMN online_members.raw_data IS 'Complete JSON object as received from API';

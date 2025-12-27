@@ -10,6 +10,7 @@
     "start:prod": "cross-env NODE_ENV=production node agent-winloss.js",
     "summary": "node summary.js",
     "member-banks": "node member-banks.js",
+    "online-member": "node online-member.js",
     "scheduler": "node scheduler.js",
     "install-browser": "npx playwright install chromium",
     "install-task": "powershell -ExecutionPolicy Bypass -File install-task-scheduler.ps1",

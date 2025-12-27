@@ -329,6 +329,14 @@ scheduler.registerScraper({
   description: "Every 15 minutes",
 });
 
+scheduler.registerScraper({
+  name: "online-member",
+  script: "online-member.js",
+  schedule: "*/15 * * * *", // Every 15 minutes
+  priority: 0, // NORMAL priority
+  description: "Every 15 minutes",
+});
+
 // Start scheduler
 scheduler.start();
 
