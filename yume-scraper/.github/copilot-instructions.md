@@ -1,64 +1,136 @@
-# Yume Agent Winloss Scraper - AI Development Guide
+# Yume Scraper - AI Development Guide
 
 ## Quick Reference
 
-**Purpose:** Automated web scraper for Yume gaming platform agent performance data using Playwright.
+**Purpose:** Automated web scraper for Yume gaming platform using Playwright with modular SOLID architecture.
 
 **Key Files:**
 
-- `scraper.js` - Main scraper (auth, CSRF extraction, data fetching)
-- `scheduler.js` - Cron scheduler for automated execution
-- `database.js` - PostgreSQL integration
+- `agent-winloss.js` / `summary.js` - Entry points for scrapers
+- `src/scrapers/base-scraper.js` - Template Method pattern base class
+- `src/config/config.js` - Centralized environment configuration
+- `scheduler.js` - Multi-scraper priority queue scheduler
 - `ecosystem.config.cjs` - PM2 configuration
 
 **Common Commands:**
 
 ```bash
-npm start                    # One-time scrape
-npm run pm2:start           # Production deployment (recommended)
-node scheduler.js --schedule="*/10 * * * *"  # Custom schedule
+npm start                    # Agent winloss scraper
+npm run summary              # Summary scraper
+npm run pm2:start:prod       # Production deployment (recommended)
 ```
 
 **Critical Patterns:**
 
-1. Session cookies reused to avoid repeated logins (`session-cookies.json`)
-2. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
-3. Output organized by date + interval: `output/YYYY/MM/DD/agent-winloss/{interval}/{json,html}/`
-4. Database save fails gracefully - JSON/HTML always saved
+1. All scrapers extend `BaseScraper` and implement: `getScraperName()`, `fetchData()`, `processData()`, `saveToDatabase()`
+2. Session cookies reused to avoid repeated logins (`session-cookies.json`)
+3. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
+4. Output organized: `output/YYYY/MM/DD/{scraper}/{interval}/{json,html}/`
+5. Database save fails gracefully - JSON/HTML always saved
 
 ## Project Overview
 
-This is an automated web scraper that extracts agent performance data from Yume gaming platform using Playwright. It supports scheduled execution via node-cron and Windows Task Scheduler/PM2, with optional cloud storage and PostgreSQL database integration.
+Automated web scraper for Yume gaming platform using **Playwright** with **modular SOLID architecture**. Supports scheduled execution via priority queue scheduler, PostgreSQL storage, and cloud backup (Backblaze B2).
 
-## Architecture
+## Architecture (SOLID Design)
 
-### Core Components
+### Modular Structure
 
-- **[scraper.js](../scraper.js)** (1180 lines) - Main scraper with authentication, session management, CSRF token extraction, and data fetching
-- **[scheduler.js](../scheduler.js)** (200 lines) - Cron-based scheduler that executes scraper.js at configured intervals
-- **[database.js](../database.js)** - PostgreSQL integration module for data persistence
-- **[schema.sql](../schema.sql)** - Database schema with tables, indexes, and views
-- **[install-task-scheduler.ps1](../install-task-scheduler.ps1)** - PowerShell script to register Windows Task Scheduler entry
-- **[ecosystem.config.cjs](../ecosystem.config.cjs)** - PM2 process manager configuration
+```
+src/
+├── config/config.js          # Centralized env config (SRP)
+├── core/                     # Single-purpose utilities
+│   ├── auth.js               # Authentication only
+│   ├── browser.js            # Browser lifecycle
+│   ├── csrf.js               # CSRF extraction strategies
+│   ├── logger.js             # Logging with file output
+│   └── session.js            # Cookie persistence
+├── storage/                  # Storage backends (DIP)
+│   ├── file-storage.js       # Local file operations
+│   ├── b2-storage.js         # Backblaze B2 uploads
+│   └── database-storage.js   # PostgreSQL operations
+└── scrapers/                 # Template Method pattern (OCP)
+    ├── base-scraper.js       # Abstract base (run() template)
+    ├── agent-winloss-scraper.js
+    └── summary-scraper.js
+```
+
+**Entry Points:** `agent-winloss.js`, `summary.js` (initialize Config, Logger, Scraper and call `run()`)
+
+### SOLID Principles Applied
+
+1. **Single Responsibility (SRP)**: Each module has one reason to change (`Logger` only logs, `SessionManager` only handles cookies)
+2. **Open/Closed (OCP)**: Extend `BaseScraper` to add new scrapers without modifying existing code
+3. **Liskov Substitution (LSP)**: All scrapers interchangeable through `BaseScraper` interface
+4. **Interface Segregation (ISP)**: Storage modules separated - scrapers choose what to use
+5. **Dependency Inversion (DIP)**: Depend on `Config` abstraction, not concrete implementations
 
 ### Data Flow
 
 ```
-scheduler.js (cron) → scraper.js → Playwright Browser → Login/Auth → Extract CSRF → API Call → Save JSON/HTML + PostgreSQL → Upload to B2
+scheduler.js (priority queue) → agent-winloss.js / summary.js → BaseScraper.run() template →
+  BrowserManager → Authenticator → SessionManager → CsrfExtractor → fetchData() →
+  processData() → FileStorage + B2Storage + DatabaseStorage
 ```
 
 ## Critical Patterns & Conventions
 
-### Session Management (Lines 37-89 in scraper.js)
+### BaseScraper Template Method Pattern
+
+**All scrapers extend `BaseScraper`** ([src/scrapers/base-scraper.js](../src/scrapers/base-scraper.js)) which provides:
+
+- `run()` template method (final, defines overall flow)
+- Automatic browser management, authentication, session handling
+- Built-in file storage, B2 upload, database integration
+
+**Required implementations:**
+
+```javascript
+class NewScraper extends BaseScraper {
+  getScraperName() { return "my-scraper"; }
+  
+  async fetchData(token, options) {
+    // API calls with CSRF token
+    return rawData;
+  }
+  
+  async processData(rawData, options) {
+    // Transform API response
+    return { rows: [...], footer: {...} };
+  }
+  
+  async saveToDatabase(processedData, options) {
+    // Optional: DB persistence
+  }
+}
+```
+
+**Entry point pattern** (see [agent-winloss.js](../agent-winloss.js)):
+
+```javascript
+import Config from "./src/config/config.js";
+import Logger from "./src/core/logger.js";
+import MyScraper from "./src/scrapers/my-scraper.js";
+
+const config = new Config();
+const logger = new Logger("my-scraper.log");
+const scraper = new MyScraper(config, logger);
+const options = scraper.parseArguments();
+await scraper.run(options);
+```
+
+### Session Management
 
 The scraper **reuses session cookies** to avoid repeated logins:
 
 1. Checks for `session-cookies.json`
-2. Validates session by navigating to dashboard
+2. Validates session by navigating to dashboard (`SessionManager.isSessionValid()`)
 3. Only re-authenticates if session expired
 4. Always saves cookies after successful login
 
 **Why:** Minimizes login requests and avoids rate limiting/bot detection.
+
+**See:** [src/core/session.js](../src/core/session.js)
 
 ### Output Directory Structure
 
@@ -76,9 +148,9 @@ output/YYYY/MM/DD/agent-winloss/{interval}/{json,html}/YYYY-MM-DD-HH-MM.{json,ht
 
 **Why:** Enables time-series analysis and clear organization by execution frequency.
 
-### CSRF Token Extraction (Lines 260-365)
+### CSRF Token Extraction
 
-Multi-strategy approach to extract Laravel CSRF tokens:
+Multi-strategy approach to extract Laravel CSRF tokens ([src/core/csrf.js](../src/core/csrf.js)):
 
 1. Meta tag: `<meta name="csrf-token" content="...">`
 2. Hidden input: `<input name="_token" value="...">`
@@ -86,12 +158,6 @@ Multi-strategy approach to extract Laravel CSRF tokens:
 4. Regex pattern matching in HTML source
 
 **Why:** Target site is Laravel-based; different pages expose tokens differently.
-
-### Headless Mode (Line 151)
-
-Browser launches with `headless: true` despite comment saying "MUST be false".
-
-**Why:** Comment is outdated - modern Playwright bypasses detection even in headless mode with the stealth flags configured.
 
 ## Development Workflows
 
@@ -107,10 +173,12 @@ cp .env.example .env      # Configure credentials
 
 ```powershell
 # One-time scrape (saves to output/.../manual/)
-npm start
+npm start                    # agent-winloss scraper
+npm run summary              # summary scraper
 
 # Specific date range
-node scraper.js --date-from=2025-12-20 --date-to=2025-12-20
+node agent-winloss.js --date-from=2025-12-20 --date-to=2025-12-20
+node summary.js --date-from=2025-12-20 --date-to=2025-12-20
 
 # Test scheduler with custom interval
 node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
@@ -118,7 +186,7 @@ node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
 
 **Key debugging artifacts:**
 
-- `scraper.log` - Timestamped execution log
+- `scraper.log` / `summary-scraper.log` - Timestamped execution logs
 - `before_login.png` / `after_login.png` - Login flow screenshots
 - `session-cookies.json` - Saved authentication state
 
@@ -309,23 +377,56 @@ Scraper posts to `/agent/winloss-new/data` with:
 
 Follow the established pattern:
 
-1. Implement session management (reuse `loadCookies`, `saveCookies`, `isSessionValid`)
-2. Extract CSRF token before API calls
-3. Use `log()` function for all console output (auto-saves to scraper.log)
-4. Save output using date-based directory structure
-5. Add optional B2 upload with `uploadToB2()`
+1. Create `src/scrapers/my-scraper.js` extending `BaseScraper`
+2. Implement required methods: `getScraperName()`, `fetchData()`, `processData()`
+3. Optional: Implement `saveToDatabase()` for DB persistence
+4. Create entry point `my-scraper.js` (see [agent-winloss.js](../agent-winloss.js) / [summary.js](../summary.js))
+5. Register in [scheduler.js](../scheduler.js) if automated scheduling needed
+
+**Example:**
+```javascript
+class MemberScraper extends BaseScraper {
+  getScraperName() { return "member"; }
+  
+  async fetchData(token, { dateFrom, dateTo }) {
+    const response = await this.page.evaluate(async (url, data) => {
+      const res = await fetch(url, { 
+        method: 'POST', 
+        body: new URLSearchParams(data) 
+      });
+      return res.json();
+    }, this.config.memberApiEndpoint, {
+      date_from: dateFrom,
+      date_to: dateTo,
+      _token: token
+    });
+    return response;
+  }
+  
+  async processData(rawData) {
+    return {
+      rows: rawData.data,
+      footer: rawData.footer
+    };
+  }
+}
+```
 
 ### Modifying Scheduler
 
-Interval folder mapping is in `scheduler.js` (lines 23-40). Add new intervals:
+The scheduler supports multiple scrapers with priority queue. Add new scrapers in [scheduler.js](../scheduler.js):
 
 ```javascript
-const intervals = {
-  "*/10 * * * *": "10m",
-  "0 * * * *": "1hr",
-  // Add custom schedules here
-};
+scheduler.registerScraper({
+  name: "member",
+  script: "member.js",
+  schedule: "*/15 * * * *",  // Every 15 minutes
+  priority: 0,  // 0 = NORMAL, 1 = HIGH
+  description: "Every 15 minutes"
+});
 ```
+
+**Priority behavior:** Higher priority scrapers run first when multiple are queued. Scheduler is non-blocking - queues overlaps, doesn't kill running scrapers.
 
 ### Changing Output Format
 
@@ -334,9 +435,9 @@ Both JSON and HTML are saved in separate subdirectories:
 - **JSON**: Raw API response for programmatic access
 - **HTML**: Enhanced page HTML with injected CSS fixes for offline viewing
 
-**CSS Injection Pattern (lines 1120-1140 in scraper.js):**
+**CSS Injection Pattern:**
 
-The scraper injects CSS into captured HTML to fix rendering issues in offline mode:
+The scraper injects CSS into captured HTML to fix rendering issues in offline mode. See `FileStorage.saveHtml()` in [src/storage/file-storage.js](../src/storage/file-storage.js):
 
 ```javascript
 const fixedHtml = pageHtml.replace(
@@ -382,9 +483,9 @@ This fixes negative margins and hidden rows that only work when loaded via the o
    - Configured via `-AtStartup` trigger (line 29)
 3. **Scraper execution failures**: Scheduler catches errors and continues running
    - Individual scrape failures don't crash the scheduler process
-   - Next scheduled run proceeds normally (lines 115-127 in scheduler.js)
+   - Next scheduled run proceeds normally
 4. **Unhandled exceptions**: Process-level error handlers prevent scheduler crashes
-   - `uncaughtException` and `unhandledRejection` handlers keep scheduler alive
+   - `uncaughtException` and `unhandledRejection` handlers in [scheduler.js](../scheduler.js) keep scheduler alive
 
 ### Recovery Timeline
 
@@ -397,7 +498,9 @@ This fixes negative margins and hidden rows that only work when loaded via the o
 ## Common Pitfalls
 
 1. **Session cookies not loading**: Check that `session-cookies.json` has valid format and cookies haven't expired globally
-2. **CSRF token extraction fails**: Target page structure changed - add new extraction strategy in `extractCsrfToken()`
+2. **CSRF token extraction fails**: Target page structure changed - add new extraction strategy in `CsrfExtractor` ([src/core/csrf.js](../src/core/csrf.js))
 3. **Cron schedule syntax**: Windows PowerShell requires escaping or quotes: `--schedule="*/10 * * * *"` (not `*/10`)
 4. **B2 upload fails silently**: Check that all B2 env vars are set; failure only logs warning, doesn't halt execution
-5. **Scheduler repeatedly crashes**: If all 3 restart attempts fail, manually check `scraper.log` and restart task: `Start-ScheduledTask -TaskName "YumeAgentWinlossScraper"`
+5. **Scheduler repeatedly crashes**: If all 3 restart attempts fail, manually check logs and restart task: `Start-ScheduledTask -TaskName "YumeAgentWinlossScraper"`
+6. **Database connection fails on startup**: The scraper validates database connection at startup - if it fails, the process exits. Check credentials and ensure PostgreSQL is running.
+7. **Module imports fail**: This project uses ES modules (`"type": "module"` in package.json) - use `import` not `require`, and `.js` extensions are required in imports.
