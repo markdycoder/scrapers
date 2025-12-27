@@ -263,10 +263,78 @@ SELECT
 FROM latest_summary
 ORDER BY date_from DESC;
 
+-- Member Banks Table
+CREATE TABLE IF NOT EXISTS member_banks (
+    id BIGSERIAL PRIMARY KEY,
+    
+    -- Bank Record ID from API
+    bank_id INTEGER NOT NULL UNIQUE,
+    
+    -- Member Information
+    username VARCHAR(255) NOT NULL,
+    
+    -- Account Information
+    account_no TEXT NOT NULL,  -- Contains HTML, store as text
+    account_no_plain VARCHAR(50),  -- Extracted plain number
+    account_name VARCHAR(255) NOT NULL,
+    
+    -- Bank Details
+    bank VARCHAR(100) NOT NULL,
+    bsb VARCHAR(50),
+    pay_id VARCHAR(100),
+    qr TEXT,
+    
+    -- Status
+    status VARCHAR(50) NOT NULL,
+    
+    -- Timestamps from API
+    created_at TIMESTAMP WITH TIME ZONE,
+    updated_at TIMESTAMP WITH TIME ZONE,
+    
+    -- Scraper Metadata
+    scraped_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    last_updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Raw JSON for reference
+    raw_data JSONB
+);
+
+-- Create indexes for member_banks
+CREATE INDEX IF NOT EXISTS idx_member_banks_bank_id ON member_banks(bank_id);
+CREATE INDEX IF NOT EXISTS idx_member_banks_username ON member_banks(username);
+CREATE INDEX IF NOT EXISTS idx_member_banks_account_name ON member_banks(account_name);
+CREATE INDEX IF NOT EXISTS idx_member_banks_bank ON member_banks(bank);
+CREATE INDEX IF NOT EXISTS idx_member_banks_status ON member_banks(status);
+CREATE INDEX IF NOT EXISTS idx_member_banks_created_at ON member_banks(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_member_banks_scraped_at ON member_banks(scraped_at DESC);
+CREATE INDEX IF NOT EXISTS idx_member_banks_raw_data ON member_banks USING GIN (raw_data);
+
+-- Create trigger to auto-update last_updated_at
+CREATE TRIGGER update_member_banks_updated_at 
+    BEFORE UPDATE ON member_banks
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+-- View for latest member banks data
+CREATE OR REPLACE VIEW latest_member_banks AS
+SELECT DISTINCT ON (bank_id)
+    bank_id,
+    username,
+    account_no_plain,
+    account_name,
+    bank,
+    status,
+    created_at,
+    updated_at,
+    scraped_at
+FROM member_banks
+ORDER BY bank_id, scraped_at DESC;
+
 -- Comments for documentation
 COMMENT ON TABLE agent_winloss IS 'Stores individual agent winloss records from Yume platform';
 COMMENT ON TABLE agent_winloss_summary IS 'Stores aggregated summary/total data for each scrape';
 COMMENT ON TABLE summary IS 'Stores combined transaction and winlose summary data from daily reports';
+COMMENT ON TABLE member_banks IS 'Stores member bank account information from Yume platform';
 COMMENT ON COLUMN agent_winloss.account IS 'Contains HTML with agent name and link';
 COMMENT ON COLUMN agent_winloss.account_name IS 'Extracted plain text agent name for easier querying';
 COMMENT ON COLUMN agent_winloss.raw_data IS 'Complete JSON object as received from API';
@@ -275,3 +343,7 @@ COMMENT ON COLUMN summary.winloss IS 'Total winloss from all products (from winl
 COMMENT ON COLUMN summary.valid IS 'Total valid stake from all products (from winlose footer)';
 COMMENT ON COLUMN summary.activePlayer IS 'Number of active players (from winlose footer member count)';
 COMMENT ON COLUMN summary.raw_data IS 'Complete JSON object with all summary data';
+COMMENT ON COLUMN member_banks.account_no IS 'Contains HTML with account number and link';
+COMMENT ON COLUMN member_banks.account_no_plain IS 'Extracted plain account number for easier querying';
+COMMENT ON COLUMN member_banks.bank_id IS 'Unique bank record ID from API (used for deduplication)';
+COMMENT ON COLUMN member_banks.raw_data IS 'Complete JSON object as received from API';

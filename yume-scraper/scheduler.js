@@ -321,6 +321,14 @@ scheduler.registerScraper({
   description: "Every 5 minutes",
 });
 
+scheduler.registerScraper({
+  name: "member-banks",
+  script: "member-banks.js",
+  schedule: "*/15 * * * *", // Every 15 minutes
+  priority: 0, // NORMAL priority
+  description: "Every 15 minutes",
+});
+
 // Start scheduler
 scheduler.start();
 
