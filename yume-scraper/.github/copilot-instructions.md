@@ -4,35 +4,71 @@
 
 **Purpose:** Automated web scraper for Yume gaming platform using Playwright with modular SOLID architecture.
 
+**Tech Stack:** Node.js (ES Modules), Playwright, PostgreSQL, node-cron, date-fns, AWS S3 SDK (Backblaze B2 S3-compatible), dotenv
+
+**Execution Modes:**
+
+1. **Standalone** - Each scraper launches own browser (individual execution)
+2. **Sequential** - Scrapers run one after another via process spawning (legacy scheduler)
+3. **Parallel** - Multiple scrapers in single browser with multiple tabs (NEW, RECOMMENDED)
+
 **Key Files:**
 
-- `agent-winloss.js` / `summary.js` / `member-banks.js` - Entry points for scrapers
-- `src/scrapers/base-scraper.js` - Template Method pattern base class
-- `src/config/config.js` - Centralized environment configuration
-- `scheduler.js` - Multi-scraper priority queue scheduler
-- `ecosystem.config.cjs` - PM2 configuration
+- `agent-winloss.js` / `summary.js` / `member-banks.js` / `online-member.js` / `member-inquiry.js` - Entry points (initialize Config, Logger, Scraper)
+- `src/scrapers/base-scraper.js` - Template Method pattern base class (all scrapers extend this)
+  - `run()` - Standard standalone execution
+  - `runParallel()` - NEW: Parallel execution with shared browser
+- `src/config/config.js` - Centralized environment configuration (validates on init)
+- `scheduler.js` - Legacy sequential scheduler with process spawning
+- `scheduler-parallel.js` - NEW: Parallel execution scheduler with persistent browser
+- `src/core/parallel-scraper.js` - NEW: Parallel execution orchestrator
+- `ecosystem.config.cjs` - PM2 configuration (sequential mode)
+- `ecosystem-parallel.config.cjs` - NEW: PM2 configuration (parallel mode)
+- `src/core/` - Single-purpose utilities (auth, browser, csrf, logger, session, lock-manager)
+- `src/storage/` - Storage backends (file, b2, database) following DIP
 
 **Common Commands:**
 
 ```bash
+# Individual scrapers (standalone mode)
 npm start                    # Agent winloss scraper
-npm run summary              # Summary scraper (every minute, HIGH priority)
+npm run summary              # Summary scraper
 npm run member-banks         # Member banks scraper (pagination + checkpointing)
-npm run pm2:start:prod       # Production deployment (recommended)
+npm run online-member        # Online member scraper
+npm run member-inquiry       # Member inquiry scraper
+
+# Schedulers
+npm run scheduler            # Legacy sequential scheduler (process spawning)
+npm run scheduler:parallel   # NEW: Parallel scheduler (2-3x faster, RECOMMENDED)
+
+# Production deployment
+npm run pm2:start:prod       # Sequential mode
+npm run pm2:start:parallel   # NEW: Parallel mode (RECOMMENDED)
+
+# Setup
+npm run install-browser      # Install Playwright Chromium (required first-time setup)
 ```
 
 **Critical Patterns:**
 
-1. All scrapers extend `BaseScraper` and implement: `getScraperName()`, `fetchData()`, `processData()`, `saveToDatabase()`
-2. **Automatic retry logic** - All scrapers handle 419 CSRF token expiration with up to 3 retry attempts
-3. Session cookies reused to avoid repeated logins (`session-cookies.json`)
-4. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
-5. Output organized: `output/YYYY/MM/DD/{scraper}/{interval}/{json,html}/`
-6. Database save fails gracefully - JSON/HTML always saved
+1. All scrapers extend `BaseScraper` and implement: `getScraperName()`, `fetchData()`, `processData()`, `saveToDatabase()` (optional)
+2. **Two execution modes**:
+   - `run()` - Standalone/sequential mode (launches own browser)
+   - `runParallel()` - NEW: Parallel mode (uses shared browser/context/page)
+3. **Automatic retry logic** - All scrapers handle 419 CSRF token expiration with up to 3 retry attempts via token refresh
+4. Session cookies reused to avoid repeated logins (`session-cookies.json` + `session-info.json` with 30-min timeout)
+5. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex) in `src/core/csrf.js`
+6. Output organized: `output/YYYY/MM/DD/{scraper}/{interval}/{json,html}/` (interval: 1m, 5m, 10m, etc.)
+7. Database save fails gracefully - JSON/HTML always saved even if DB unavailable
+8. **Lock-based authentication** prevents simultaneous logins when multiple scrapers detect session expiry (prevents CPU spikes)
+9. **Abort controller** in parallel mode - early termination on session expiry prevents wasted resources
+10. **Persistent browser** in parallel scheduler - reused between runs for ~70% performance improvement
 
 ## Project Overview
 
-Automated web scraper for Yume gaming platform using **Playwright** with **modular SOLID architecture**. Supports scheduled execution via priority queue scheduler, PostgreSQL storage, and cloud backup (Backblaze B2).
+Automated web scraper for Yume gaming platform using **Playwright** with **modular SOLID architecture**. Supports scheduled execution via priority queue scheduler, PostgreSQL storage, and cloud backup (Backblaze B2 S3-compatible). Designed for production use with PM2 process management.
+
+**Design Philosophy**: Follows SOLID principles with clear separation of concerns - each module has single responsibility, scrapers extend base class without modification, storage backends are swappable.
 
 ## Architecture (SOLID Design)
 
@@ -64,19 +100,84 @@ src/
 
 ### SOLID Principles Applied
 
-1. **Single Responsibility (SRP)**: Each module has one reason to change (`Logger` only logs, `SessionManager` only handles cookies)
-2. **Open/Closed (OCP)**: Extend `BaseScraper` to add new scrapers without modifying existing code
-3. **Liskov Substitution (LSP)**: All scrapers interchangeable through `BaseScraper` interface
-4. **Interface Segregation (ISP)**: Storage modules separated - scrapers choose what to use
-5. **Dependency Inversion (DIP)**: Depend on `Config` abstraction, not concrete implementations
+1. **Single Responsibility (SRP)**: Each module has one reason to change (`Logger` only logs, `SessionManager` only handles cookies, `CsrfExtractor` only extracts tokens)
+2. **Open/Closed (OCP)**: Extend `BaseScraper` to add new scrapers without modifying existing code - see [src/scrapers/](../src/scrapers/) for examples
+3. **Liskov Substitution (LSP)**: All scrapers interchangeable through `BaseScraper` interface - scheduler treats all scrapers uniformly
+4. **Interface Segregation (ISP)**: Storage modules separated - scrapers choose what to use (file, B2, database) without coupling
+5. **Dependency Inversion (DIP)**: Depend on `Config` abstraction, not concrete implementations - easy to swap storage or auth strategies
+
+### Execution Modes
+
+**1. Standalone Mode** (individual scrapers):
+
+- Each scraper launches own browser
+- Independent authentication
+- Entry: `npm start`, `npm run summary`, etc.
+- Method: `scraper.run()`
+
+**2. Sequential Mode** (legacy scheduler):
+
+- Spawns separate processes for each scraper
+- Priority queue with spawn-based execution
+- Entry: `npm run scheduler`
+- File: `scheduler.js`
+
+**3. Parallel Mode** (NEW, RECOMMENDED):
+
+- Multiple scrapers in single browser with multiple tabs
+- Shared authentication and session
+- 2-3x faster execution (~20s vs 35s+)
+- Persistent browser between runs (~10-15s with session reuse)
+- Entry: `npm run scheduler:parallel` or `npm run pm2:start:parallel`
+- File: `scheduler-parallel.js`
+- Orchestrator: `src/core/parallel-scraper.js`
+- Method: `scraper.runParallel()`
+
+**Performance Comparison:**
+
+- Sequential: ~35s+ (each scraper separate process, own browser, own login)
+- Parallel (cold): ~20s (single browser, shared session, parallel tabs)
+- Parallel (warm): ~10-15s (persistent browser + session reuse)
 
 ### Data Flow
 
+**Standalone/Sequential Mode:**
+
 ```
-scheduler.js (priority queue) → agent-winloss.js / summary.js → BaseScraper.run() template →
-  BrowserManager → Authenticator → SessionManager → CsrfExtractor → fetchData() →
-  processData() → FileStorage + B2Storage + DatabaseStorage
+scheduler.js (priority queue, spawn) → agent-winloss.js / summary.js (entry points) →
+  Config.validate() → BaseScraper.run() (template method) →
+  BrowserManager.launch() → SessionManager (load/save cookies) →
+  Authenticator.login() (if session expired, with LockManager coordination) →
+  CsrfExtractor (multi-strategy token extraction) → fetchData() (scraper-specific) →
+  processData() (scraper-specific) → FileStorage + B2Storage + DatabaseStorage →
+  BaseScraper.cleanup() (always in finally)
 ```
+
+**Parallel Mode:**
+
+```
+scheduler-parallel.js (cron trigger) → runScrapersInParallel() →
+  Check existing browser/context (reuse if valid) →
+  Load/validate session cookies (30-min timeout, age tracking) →
+  Perform login if needed (with lock coordination to prevent race conditions) →
+  Create abort controller (early termination on session expiry) →
+  Promise.all([
+    scraper1.runParallel({ browser, context, page, abortSignal }),
+    scraper2.runParallel({ browser, context, page, abortSignal }),
+  ]) →
+  Wait for all to complete (even if some fail) →
+  Handle session errors (clear session, close browser) →
+  Return browser/context for next run (null if session expired)
+```
+
+**Key Decision Points**:
+
+- `SessionManager.isSessionValid()` - Checks if cookies still work before login
+- `SessionManager.getSessionAge()` - Returns age in minutes for validation decisions
+- `LockManager.isLocked()` - Prevents simultaneous logins from multiple scrapers
+- `DatabaseStorage.testConnection()` - Gracefully degrades if DB unavailable
+- `abortController.abort()` - Stops other scrapers when session error detected
+- Scraper returns structured result: `{ success: boolean, data?: any, error?: string }`
 
 ## Critical Patterns & Conventions
 
@@ -84,7 +185,8 @@ scheduler.js (priority queue) → agent-winloss.js / summary.js → BaseScraper.
 
 **All scrapers extend `BaseScraper`** ([src/scrapers/base-scraper.js](../src/scrapers/base-scraper.js)) which provides:
 
-- `run()` template method (final, defines overall flow)
+- `run()` template method (final, defines overall flow for standalone/sequential mode)
+- `runParallel()` NEW: template method for parallel mode with shared browser
 - Automatic browser management, authentication, session handling
 - Built-in file storage, B2 upload, database integration
 
@@ -145,13 +247,12 @@ Files are organized by date and execution interval:
 output/YYYY/MM/DD/agent-winloss/{interval}/{json,html}/YYYY-MM-DD-HH-MM.{json,html}
 ```
 
-- `{interval}` is auto-determined from cron schedule: `1m`, `5m`, `10m`, `15m`, `30m`, `1hr`, `2hr`, `3hr`, `6hr`, `12hr`, `daily`, `manual`
+- `{interval}` is auto-determined from cron schedule in `scheduler.js`: `1m`, `5m`, `10m`, `15m`, `30m`, `1hr`, `2hr`, `3hr`, `6hr`, `12hr`, `daily`, `manual`
 - Example: `output/2025/12/21/agent-winloss/5m/json/2025-12-21-16-20.json`
-- Example: `output/2025/12/21/agent-winloss/5m/html/2025-12-21-16-20.html`
+- Example: `output/2025/12/21/summary/1m/html/2025-12-21-16-20.html`
+- Separate `json/` and `html/` subdirectories within interval folders
 
-**Note:** Recent updates have added separate `json/` and `html/` subdirectories within interval folders for better organization.
-
-**Why:** Enables time-series analysis and clear organization by execution frequency.
+**Why:** Enables time-series analysis, clear organization by execution frequency, and easy cleanup of old data. Interval detection is automatic based on cron expression in `ScraperScheduler.getIntervalFromSchedule()`.
 
 ### CSRF Token Extraction
 
@@ -162,7 +263,9 @@ Multi-strategy approach to extract Laravel CSRF tokens ([src/core/csrf.js](../sr
 3. Global JS variables: `window._token`, `Laravel.csrfToken`
 4. Regex pattern matching in HTML source
 
-**Why:** Target site is Laravel-based; different pages expose tokens differently.
+**Why:** Target site is Laravel-based; different pages expose tokens differently. Strategies are tried in order until token found.
+
+**Token Refresh Pattern**: When API returns 419 (token expired), scrapers automatically re-authenticate, save new session, extract fresh token, and retry the request (up to 3 attempts).
 
 ### Retry Logic Pattern
 
@@ -620,6 +723,21 @@ const results = await Promise.all([
 **Why:** Target site uses hash-based routing; must initialize SPA state before API calls.
 
 ## Development Workflows
+
+### Adding a New Scraper
+
+See existing scrapers as examples: [agent-winloss-scraper.js](../src/scrapers/agent-winloss-scraper.js), [summary-scraper.js](../src/scrapers/summary-scraper.js), [member-banks-scraper.js](../src/scrapers/member-banks-scraper.js)
+
+**Steps:**
+
+1. Create scraper class extending `BaseScraper` in `src/scrapers/`
+2. Implement required methods: `getScraperName()`, `getCsrfPath()`, `fetchData()`, `processData()`
+3. Optionally implement `saveToDatabase()` for PostgreSQL persistence
+4. Create entry point script in root directory (e.g., `my-scraper.js`)
+5. Add npm script in [package.json](../package.json): `"my-scraper": "node my-scraper.js"`
+6. Register in [scheduler.js](../scheduler.js) if scheduled execution needed
+
+**Template pattern automatically handles**: Browser launch/cleanup, authentication with lock coordination, session persistence, CSRF token extraction, file storage, B2 upload, error handling.
 
 ### Initial Setup
 

@@ -40,7 +40,14 @@ class SummaryScraper extends BaseScraper {
    * Override CSRF extraction - summary uses different endpoints
    */
   async extractCsrf(options) {
-    return await this.csrfExtractor.extractToken(this.page, "/dashboard");
+    const baseUrl = this.config.loginUrl
+      ? this.config.loginUrl.split("/").slice(0, 3).join("/")
+      : null;
+    return await this.csrfExtractor.extractToken(
+      this.page,
+      "/dashboard",
+      baseUrl
+    );
   }
 
   /**
