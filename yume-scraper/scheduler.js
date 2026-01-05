@@ -17,6 +17,7 @@ class ScraperScheduler {
     this.scrapers = new Map();
     this.runningScrapers = new Set();
     this.queue = [];
+    this.isShuttingDown = false;
   }
 
   /**
@@ -125,6 +126,12 @@ class ScraperScheduler {
    * Queue scraper for execution with priority handling
    */
   async queueScraper(name, scraper) {
+    // Skip queuing during shutdown
+    if (this.isShuttingDown) {
+      this.log(`⚠️  ${name}: Skipping - shutdown in progress`);
+      return;
+    }
+
     const queueItem = {
       name,
       scraper,
@@ -296,6 +303,52 @@ class ScraperScheduler {
 
     this.log("✅ All scrapers stopped");
   }
+
+  /**
+   * Graceful shutdown - wait for running scrapers to complete
+   */
+  async gracefulShutdown() {
+    this.isShuttingDown = true;
+    this.log("\n⚠️  Initiating graceful shutdown...");
+    this.log(`   ${this.runningScrapers.size} scraper(s) running`);
+    this.log(`   ${this.queue.length} scraper(s) queued`);
+
+    // Stop scheduling new scrapers
+    this.stop();
+
+    // Clear the queue
+    this.queue = [];
+    this.log("✓ Queue cleared");
+
+    // Wait for running scrapers to complete (max 5 minutes)
+    const maxWaitTime = 5 * 60 * 1000; // 5 minutes
+    const startTime = Date.now();
+    const checkInterval = 2000; // Check every 2 seconds
+
+    while (this.runningScrapers.size > 0) {
+      const elapsed = Date.now() - startTime;
+
+      if (elapsed > maxWaitTime) {
+        this.log(
+          `⚠️  Timeout waiting for scrapers. Force exiting with ${this.runningScrapers.size} still running.`
+        );
+        break;
+      }
+
+      this.log(
+        `⏳ Waiting for ${
+          this.runningScrapers.size
+        } scraper(s) to complete... (${Math.floor(elapsed / 1000)}s elapsed)`
+      );
+      await new Promise((resolve) => setTimeout(resolve, checkInterval));
+    }
+
+    if (this.runningScrapers.size === 0) {
+      this.log("✅ All scrapers completed successfully");
+    }
+
+    this.log("👋 Shutdown complete");
+  }
 }
 
 // ============================================
@@ -310,7 +363,7 @@ scheduler.registerScraper({
   script: "summary.js",
   schedule: "* * * * *", // Every minute
   priority: 1, // HIGH priority
-  description: "Every minute (HIGH PRIORITY)",
+  description: "Every minute",
 });
 
 scheduler.registerScraper({
@@ -350,15 +403,23 @@ scheduler.registerScraper({
 scheduler.start();
 
 // Handle graceful shutdown
-process.on("SIGINT", () => {
+let isShuttingDown = false;
+
+process.on("SIGINT", async () => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   console.log("\n");
-  scheduler.stop();
+  await scheduler.gracefulShutdown();
   process.exit(0);
 });
 
-process.on("SIGTERM", () => {
+process.on("SIGTERM", async () => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   console.log("\n");
-  scheduler.stop();
+  await scheduler.gracefulShutdown();
   process.exit(0);
 });
 

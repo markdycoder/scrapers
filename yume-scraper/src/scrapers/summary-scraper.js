@@ -121,6 +121,11 @@ class SummaryScraper extends BaseScraper {
             this.page,
             "/dashboard"
           );
+
+          // Exponential backoff: 1s, 2s, 4s
+          const backoffDelay = Math.pow(2, retryCount) * 1000;
+          await this.page.waitForTimeout(backoffDelay);
+
           return await this.fetchSummaryEndpoint(
             endpoint,
             newToken,
@@ -163,8 +168,9 @@ class SummaryScraper extends BaseScraper {
           "/dashboard"
         );
 
-        // Wait before retry
-        await this.page.waitForTimeout(1000);
+        // Exponential backoff: 1s, 2s, 4s
+        const backoffDelay = Math.pow(2, retryCount) * 1000;
+        await this.page.waitForTimeout(backoffDelay);
 
         return await this.fetchSummaryEndpoint(
           endpoint,
