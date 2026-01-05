@@ -3,6 +3,7 @@ import BrowserManager from "../core/browser.js";
 import SessionManager from "../core/session.js";
 import Authenticator from "../core/auth.js";
 import CsrfExtractor from "../core/csrf.js";
+import LockManager from "../core/lock-manager.js";
 import FileStorage from "../storage/file-storage.js";
 import B2Storage from "../storage/b2-storage.js";
 import DatabaseStorage from "../storage/database-storage.js";
@@ -29,6 +30,7 @@ class BaseScraper {
     this.sessionManager = new SessionManager(logger);
     this.authenticator = new Authenticator(config, logger);
     this.csrfExtractor = new CsrfExtractor(logger);
+    this.lockManager = new LockManager(logger);
 
     // Initialize storage
     this.fileStorage = new FileStorage(logger);
@@ -38,6 +40,7 @@ class BaseScraper {
     // State
     this.page = null;
     this.context = null;
+    this.processId = `${this.getScraperName()}-${process.pid}`;
   }
 
   /**
@@ -119,8 +122,52 @@ class BaseScraper {
 
     // Perform login if session is not valid
     if (!sessionValid) {
+      await this.coordinatedLogin();
+    }
+  }
+
+  /**
+   * Coordinated login with lock to prevent multiple simultaneous logins
+   * Prevents CPU spikes when multiple scrapers try to re-authenticate at once
+   */
+  async coordinatedLogin() {
+    // Check if another process is already authenticating
+    if (await this.lockManager.isLocked()) {
+      await this.logger.log(
+        "⏳ Another scraper is authenticating, waiting for completion..."
+      );
+
+      // Wait for lock to be released
+      await this.lockManager.waitForLock(this.processId);
+      await this.lockManager.releaseLock(this.processId);
+
+      // Try to load freshly saved cookies
+      const cookiesLoaded = await this.sessionManager.loadCookies(this.context);
+      if (cookiesLoaded) {
+        const sessionValid = await this.sessionManager.isSessionValid(
+          this.page,
+          this.config.loginUrl
+        );
+        if (sessionValid) {
+          await this.logger.log(
+            "✓ Used session from concurrent authentication"
+          );
+          return;
+        }
+      }
+    }
+
+    // Acquire lock before authenticating
+    await this.lockManager.waitForLock(this.processId);
+
+    try {
+      await this.logger.log("🔐 Starting authentication (lock acquired)");
       await this.authenticator.login(this.page);
       await this.sessionManager.saveCookies(this.context);
+      await this.logger.log("✓ Authentication complete, session saved");
+    } finally {
+      // Always release lock
+      await this.lockManager.releaseLock(this.processId);
     }
   }
 
@@ -193,6 +240,9 @@ class BaseScraper {
    * Cleanup resources
    */
   async cleanup() {
+    // Release lock if we still hold it
+    await this.lockManager.releaseLock(this.processId);
+
     await this.browserManager.close();
     await this.databaseStorage.close();
   }

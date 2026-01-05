@@ -24,10 +24,11 @@ npm run pm2:start:prod       # Production deployment (recommended)
 **Critical Patterns:**
 
 1. All scrapers extend `BaseScraper` and implement: `getScraperName()`, `fetchData()`, `processData()`, `saveToDatabase()`
-2. Session cookies reused to avoid repeated logins (`session-cookies.json`)
-3. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
-4. Output organized: `output/YYYY/MM/DD/{scraper}/{interval}/{json,html}/`
-5. Database save fails gracefully - JSON/HTML always saved
+2. **Automatic retry logic** - All scrapers handle 419 CSRF token expiration with up to 3 retry attempts
+3. Session cookies reused to avoid repeated logins (`session-cookies.json`)
+4. Multi-strategy CSRF token extraction (meta tag → hidden input → JS variables → regex)
+5. Output organized: `output/YYYY/MM/DD/{scraper}/{interval}/{json,html}/`
+6. Database save fails gracefully - JSON/HTML always saved
 
 ## Project Overview
 
@@ -163,6 +164,135 @@ Multi-strategy approach to extract Laravel CSRF tokens ([src/core/csrf.js](../sr
 
 **Why:** Target site is Laravel-based; different pages expose tokens differently.
 
+### Retry Logic Pattern
+
+**All scrapers implement automatic retry logic** to handle CSRF token expiration and transient failures:
+
+**Pattern 1: Simple Retry Loop** (agent-winloss-scraper.js):
+
+```javascript
+const maxRetries = 3;
+let currentToken = token;
+let retryCount = 0;
+
+while (retryCount < maxRetries) {
+  try {
+    const response = await this.page.evaluate(/* API call */);
+
+    // Handle 419 - Token expired
+    if (response.status === 419) {
+      await this.logger.warn(
+        `⚠️  CSRF token expired (419), re-authenticating...`
+      );
+      await this.authenticator.login(this.page);
+      await this.sessionManager.saveCookies(this.context);
+      currentToken = await this.csrfExtractor.extractToken(
+        this.page,
+        this.getCsrfPath()
+      );
+      retryCount++;
+      continue;
+    }
+
+    if (response.status !== 200) {
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+
+    return response.data; // Success
+  } catch (error) {
+    retryCount++;
+    if (retryCount >= maxRetries) {
+      throw new Error(`Failed after ${maxRetries} attempts: ${error.message}`);
+    }
+    // Re-authenticate and retry
+    await this.authenticator.login(this.page);
+    await this.page.waitForTimeout(1000);
+  }
+}
+```
+
+**Pattern 2: Recursive Retry** (summary-scraper.js):
+
+```javascript
+async fetchSummaryEndpoint(endpoint, token, options, retryCount = 0, maxRetries = 3) {
+  try {
+    const response = await this.context.request.post(endpoint, { form: payload });
+
+    if (response.status() === 419) {
+      if (retryCount < maxRetries) {
+        await this.authenticator.login(this.page);
+        const newToken = await this.csrfExtractor.extractToken(this.page, "/dashboard");
+        return await this.fetchSummaryEndpoint(endpoint, newToken, options, retryCount + 1);
+      }
+    }
+
+    return await response.json();
+  } catch (error) {
+    if (retryCount < maxRetries) {
+      await this.authenticator.login(this.page);
+      const newToken = await this.csrfExtractor.extractToken(this.page, "/dashboard");
+      return await this.fetchSummaryEndpoint(endpoint, newToken, options, retryCount + 1);
+    }
+    throw error;
+  }
+}
+```
+
+**Pattern 3: Pagination with Retry** (member-banks, online-member, member-inquiry):
+
+```javascript
+while (!foundExisting) {
+  let retryCount = 0;
+  let pageData = null;
+
+  while (retryCount < maxRetries) {
+    try {
+      // Refresh token every 50 pages
+      if (pageNumber > 1 && pageNumber % 50 === 1) {
+        currentToken = await this.csrfExtractor.extractToken(
+          this.page,
+          this.getCsrfPath()
+        );
+      }
+
+      const response = await this.page.evaluate(/* fetch page */);
+
+      if (response.status === 419) {
+        await this.authenticator.login(this.page);
+        currentToken = await this.csrfExtractor.extractToken(
+          this.page,
+          this.getCsrfPath()
+        );
+        retryCount++;
+        continue;
+      }
+
+      pageData = response.data;
+      break; // Success, exit retry loop
+    } catch (error) {
+      retryCount++;
+      if (retryCount >= maxRetries) throw error;
+      await this.authenticator.login(this.page);
+      await this.page.waitForTimeout(1000);
+    }
+  }
+
+  // Process pageData...
+  pageNumber++;
+}
+```
+
+**Key Features:**
+
+- ✅ Max 3 retry attempts per request
+- ✅ Automatic re-authentication on 419 errors
+- ✅ Fresh CSRF token extraction after re-auth
+- ✅ 1-second delay between retries
+- ✅ Detailed logging of retry attempts
+- ✅ Token refresh every 50 pages (pagination scrapers)
+
+**Why:** The target site's CSRF tokens can expire during long-running scrapes or between scheduled runs. Automatic retry ensures scrapers don't fail due to transient authentication issues.
+
 ### Advanced Scraper Patterns
 
 #### Pagination with Checkpointing (Member Banks)
@@ -253,20 +383,26 @@ cp .env.example .env      # Configure credentials
 # One-time scrape (saves to output/.../manual/)
 npm start                    # agent-winloss scraper
 npm run summary              # summary scraper
+npm run member-banks         # member-banks scraper (with pagination)
+npm run online-member        # online-member scraper
+npm run member-inquiry       # member-inquiry scraper
 
 # Specific date range
 node agent-winloss.js --date-from=2025-12-20 --date-to=2025-12-20
 node summary.js --date-from=2025-12-20 --date-to=2025-12-20
 
-# Test scheduler with custom interval
+# Resume from checkpoint (pagination scrapers)
+# Checkpoint files: member-banks-checkpoint.json, online-member-checkpoint.json
+# Valid for 1 hour - automatically resumes if scraper crashes
 node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
 ```
 
 **Key debugging artifacts:**
 
-- `scraper.log` / `summary-scraper.log` - Timestamped execution logs
+- `scraper.log` / `summary-scraper.log` / `member-banks-scraper.log` / `online-member-scraper.log` / `member-inquiry-scraper.log` - Timestamped execution logs
 - `before_login.png` / `after_login.png` - Login flow screenshots
 - `session-cookies.json` - Saved authentication state
+- `member-banks-checkpoint.json` / `online-member-checkpoint.json` - Pagination checkpoints (auto-resume within 1 hour)
 
 ### Production Deployment
 
@@ -597,8 +733,12 @@ This fixes negative margins and hidden rows that only work when loaded via the o
 
 1. **Session cookies not loading**: Check that `session-cookies.json` has valid format and cookies haven't expired globally
 2. **CSRF token extraction fails**: Target page structure changed - add new extraction strategy in `CsrfExtractor` ([src/core/csrf.js](../src/core/csrf.js))
-3. **Cron schedule syntax**: Windows PowerShell requires escaping or quotes: `--schedule="*/10 * * * *"` (not `*/10`)
-4. **B2 upload fails silently**: Check that all B2 env vars are set; failure only logs warning, doesn't halt execution
-5. **Scheduler repeatedly crashes**: If all 3 restart attempts fail, manually check logs and restart task: `Start-ScheduledTask -TaskName "YumeAgentWinlossScraper"`
-6. **Database connection fails on startup**: The scraper validates database connection at startup - if it fails, the process exits. Check credentials and ensure PostgreSQL is running.
-7. **Module imports fail**: This project uses ES modules (`"type": "module"` in package.json) - use `import` not `require`, and `.js` extensions are required in imports.
+3. **419 errors (Token Expired)**: Should be automatically handled by retry logic - if still failing after 3 attempts, check if authentication logic needs updating
+4. **Cron schedule syntax**: Windows PowerShell requires escaping or quotes: `--schedule="*/10 * * * *"` (not `*/10`)
+5. **B2 upload fails silently**: Check that all B2 env vars are set; failure only logs warning, doesn't halt execution
+6. **Scheduler repeatedly crashes**: If all 3 restart attempts fail, manually check logs and restart task: `Start-ScheduledTask -TaskName "YumeAgentWinlossScraper"`
+7. **Database connection fails on startup**: The scraper validates database connection at startup - if it fails, the process exits. Check credentials and ensure PostgreSQL is running.
+8. **Module imports fail**: This project uses ES modules (`"type": "module"` in package.json) - use `import` not `require`, and `.js` extensions are required in imports.
+9. **Pagination checkpoint stuck**: If checkpoint files exist and pagination behaves unexpectedly, delete them to start fresh. Checkpoints expire after 1 hour automatically.
+10. **Member scrapers timeout**: These scrapers may take longer (can paginate 100+ pages). Increase Playwright timeout in `BrowserManager` if needed.
+11. **Retry exhaustion**: If a scraper fails after 3 retries, check logs for the root cause - it may indicate site changes, network issues, or authentication problems beyond token expiration.

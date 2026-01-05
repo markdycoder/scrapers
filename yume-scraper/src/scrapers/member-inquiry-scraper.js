@@ -5,7 +5,7 @@ import { format } from "date-fns";
  * Member Inquiry Scraper
  * Extends BaseScraper to implement member inquiry data tracking
  * Follows Liskov Substitution Principle - can be used anywhere BaseScraper is expected
- * 
+ *
  * Optimizations:
  * - Batch database inserts (100 records per transaction)
  * - Duplicate detection (stops when existing records found)
@@ -121,15 +121,15 @@ class MemberInquiryScraper extends BaseScraper {
           const response = await this.page.evaluate(
             async ({ url, data }) => {
               const formData = new URLSearchParams();
-              
+
               // Handle status[] array
               if (data["status[]"] && Array.isArray(data["status[]"])) {
-                data["status[]"].forEach(status => {
+                data["status[]"].forEach((status) => {
                   formData.append("status[]", status);
                 });
                 delete data["status[]"];
               }
-              
+
               // Add other fields
               for (const [key, value] of Object.entries(data)) {
                 formData.append(key, value);
@@ -158,8 +158,7 @@ class MemberInquiryScraper extends BaseScraper {
             await this.logger.warn(
               "⚠️  CSRF token expired (419), re-authenticating..."
             );
-            await this.authenticator.login(this.page);
-            await this.sessionManager.saveCookies(this.context);
+            await this.coordinatedLogin();
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
               this.getCsrfPath()
@@ -192,8 +191,7 @@ class MemberInquiryScraper extends BaseScraper {
 
           // Re-authenticate before retry
           await this.logger.log("🔐 Re-authenticating before retry...");
-          await this.authenticator.login(this.page);
-          await this.sessionManager.saveCookies(this.context);
+          await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
             this.getCsrfPath()
@@ -221,12 +219,12 @@ class MemberInquiryScraper extends BaseScraper {
           const timestamp = new Date(r.register).getTime();
           return `${r.account_id}-${timestamp}`;
         });
-        
+
         // Collect rows until we hit an existing record
         for (const row of pageData.rows) {
           const timestamp = new Date(row.register).getTime();
           const key = `${row.account_id}-${timestamp}`;
-          
+
           if (existingKeys.includes(key)) {
             await this.logger.log(
               `🎯 Found existing record (Account ID: ${row.account_id}) on page ${pageNumber}, stopping pagination`
@@ -234,11 +232,11 @@ class MemberInquiryScraper extends BaseScraper {
             foundExisting = true;
             break;
           }
-          
+
           // This is a new record, add it
           allRows.push(row);
         }
-        
+
         if (foundExisting) {
           break;
         }
@@ -283,7 +281,7 @@ class MemberInquiryScraper extends BaseScraper {
    */
   processPageRows(rows, createdFrom, createdTo) {
     return rows
-      .filter(row => row.register) // Skip records with null/undefined register
+      .filter((row) => row.register) // Skip records with null/undefined register
       .map((row) => {
         const memberId = this.extractMemberId(row.account);
         const username = this.extractUsername(row.account);
@@ -400,7 +398,7 @@ class MemberInquiryScraper extends BaseScraper {
 
       processedRows.forEach((row) => {
         const rowPlaceholders = [];
-        
+
         // Add all 30 values for this row
         rowPlaceholders.push(`$${paramIndex++}`); // account_id
         rowPlaceholders.push(`$${paramIndex++}`); // member_id
@@ -432,9 +430,9 @@ class MemberInquiryScraper extends BaseScraper {
         rowPlaceholders.push(`$${paramIndex++}`); // created_from
         rowPlaceholders.push(`$${paramIndex++}`); // created_to
         rowPlaceholders.push(`$${paramIndex++}`); // raw_data
-        
+
         placeholders.push(`(${rowPlaceholders.join(", ")}, CURRENT_TIMESTAMP)`);
-        
+
         // Add actual values
         values.push(
           row.account_id,
@@ -539,12 +537,11 @@ class MemberInquiryScraper extends BaseScraper {
 
       await this.databaseStorage.query(query, values);
       return processedRows.length;
-      
     } catch (error) {
       await this.logger.error(
         `Batch insert failed: ${error.message}, falling back to individual inserts`
       );
-      
+
       // Fallback to individual inserts if batch fails
       return await this.savePageToDatabaseIndividual(processedRows);
     }
@@ -691,15 +688,18 @@ class MemberInquiryScraper extends BaseScraper {
         LIMIT $2
       `;
 
-      const result = await this.databaseStorage.query(query, [createdFrom, limit]);
-      
+      const result = await this.databaseStorage.query(query, [
+        createdFrom,
+        limit,
+      ]);
+
       // Log the actual records retrieved for debugging
       if (result.rows.length > 0) {
         await this.logger.log(
           `   Latest in DB: Account ID ${result.rows[0].account_id} (${result.rows[0].username}) scraped at ${result.rows[0].scraped_at}`
         );
       }
-      
+
       return result.rows;
     } catch (error) {
       await this.logger.warn(
@@ -724,9 +724,7 @@ class MemberInquiryScraper extends BaseScraper {
       rawData.created_to
     );
 
-    await this.logger.log(
-      `   ✓ ${processedRows.length} new records to save`
-    );
+    await this.logger.log(`   ✓ ${processedRows.length} new records to save`);
 
     // Capture page HTML for offline viewing
     const pageHtml = await this.capturePageHtml();
@@ -817,11 +815,7 @@ class MemberInquiryScraper extends BaseScraper {
         "json"
       );
 
-      const result = await this.fileStorage.saveJson(
-        data,
-        filename,
-        directory
-      );
+      const result = await this.fileStorage.saveJson(data, filename, directory);
 
       return {
         path: result.path,
@@ -861,9 +855,7 @@ class MemberInquiryScraper extends BaseScraper {
     }
 
     const saved = await this.savePageToDatabaseBatch(processedData.rows);
-    await this.logger.log(
-      `💾 Database: ${saved} new records saved`
-    );
+    await this.logger.log(`💾 Database: ${saved} new records saved`);
   }
 }
 

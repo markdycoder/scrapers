@@ -116,8 +116,7 @@ class SummaryScraper extends BaseScraper {
               retryCount + 1
             }/${maxRetries})`
           );
-          await this.authenticator.login(this.page);
-          await this.sessionManager.saveCookies(this.context);
+          await this.coordinatedLogin();
           const newToken = await this.csrfExtractor.extractToken(
             this.page,
             "/dashboard"
@@ -158,8 +157,7 @@ class SummaryScraper extends BaseScraper {
 
         // Re-authenticate before retry
         await this.logger.log("🔐 Re-authenticating before retry...");
-        await this.authenticator.login(this.page);
-        await this.sessionManager.saveCookies(this.context);
+        await this.coordinatedLogin();
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
           "/dashboard"

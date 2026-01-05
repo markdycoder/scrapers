@@ -87,8 +87,7 @@ class AgentWinlossScraper extends BaseScraper {
               retryCount + 1
             }/${maxRetries})`
           );
-          await this.authenticator.login(this.page);
-          await this.sessionManager.saveCookies(this.context);
+          await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
             this.getCsrfPath()
@@ -123,8 +122,7 @@ class AgentWinlossScraper extends BaseScraper {
 
         // Re-authenticate before retry
         await this.logger.log("🔐 Re-authenticating before retry...");
-        await this.authenticator.login(this.page);
-        await this.sessionManager.saveCookies(this.context);
+        await this.coordinatedLogin();
         currentToken = await this.csrfExtractor.extractToken(
           this.page,
           this.getCsrfPath()
