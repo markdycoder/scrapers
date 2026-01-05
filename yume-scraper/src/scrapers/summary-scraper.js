@@ -77,9 +77,15 @@ class SummaryScraper extends BaseScraper {
   }
 
   /**
-   * Fetch data from a single summary endpoint
+   * Fetch data from a single summary endpoint with retry logic
    */
-  async fetchSummaryEndpoint(endpoint, token, options) {
+  async fetchSummaryEndpoint(
+    endpoint,
+    token,
+    options,
+    retryCount = 0,
+    maxRetries = 3
+  ) {
     const payload = {
       website: 0,
       currency: "PHP",
@@ -92,27 +98,87 @@ class SummaryScraper extends BaseScraper {
 
     await this.logger.log(`📊 Fetching: ${endpoint}`);
 
-    const response = await this.context.request.post(endpoint, {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "X-Requested-With": "XMLHttpRequest",
-        "X-Api-Key": this.config.apiKey,
-      },
-      form: payload,
-    });
+    try {
+      const response = await this.context.request.post(endpoint, {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-Api-Key": this.config.apiKey,
+        },
+        form: payload,
+      });
 
-    if (response.status() === 403) {
-      throw new Error(`API returned status 403 for ${endpoint}`);
+      // Handle 419 - Token expired
+      if (response.status() === 419) {
+        if (retryCount < maxRetries) {
+          await this.logger.warn(
+            `⚠️  CSRF token expired (419) for ${endpoint}, re-authenticating... (attempt ${
+              retryCount + 1
+            }/${maxRetries})`
+          );
+          await this.authenticator.login(this.page);
+          await this.sessionManager.saveCookies(this.context);
+          const newToken = await this.csrfExtractor.extractToken(
+            this.page,
+            "/dashboard"
+          );
+          return await this.fetchSummaryEndpoint(
+            endpoint,
+            newToken,
+            options,
+            retryCount + 1,
+            maxRetries
+          );
+        } else {
+          throw new Error(
+            `CSRF token expired after ${maxRetries} retry attempts`
+          );
+        }
+      }
+
+      if (response.status() === 403) {
+        throw new Error(`API returned status 403 for ${endpoint}`);
+      }
+
+      if (!response.ok()) {
+        throw new Error(`API request failed with status ${response.status()}`);
+      }
+
+      const data = await response.json();
+      await this.logger.success(`Data received from ${endpoint}`);
+
+      return data;
+    } catch (error) {
+      if (retryCount < maxRetries && error.message.includes("status")) {
+        await this.logger.warn(
+          `⚠️  Request to ${endpoint} failed (attempt ${
+            retryCount + 1
+          }/${maxRetries}): ${error.message}`
+        );
+
+        // Re-authenticate before retry
+        await this.logger.log("🔐 Re-authenticating before retry...");
+        await this.authenticator.login(this.page);
+        await this.sessionManager.saveCookies(this.context);
+        const newToken = await this.csrfExtractor.extractToken(
+          this.page,
+          "/dashboard"
+        );
+
+        // Wait before retry
+        await this.page.waitForTimeout(1000);
+
+        return await this.fetchSummaryEndpoint(
+          endpoint,
+          newToken,
+          options,
+          retryCount + 1,
+          maxRetries
+        );
+      }
+
+      throw error;
     }
-
-    if (!response.ok()) {
-      throw new Error(`API request failed with status ${response.status()}`);
-    }
-
-    const data = await response.json();
-    await this.logger.success(`Data received from ${endpoint}`);
-
-    return data;
   }
 
   /**

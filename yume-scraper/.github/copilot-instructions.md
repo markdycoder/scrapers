@@ -6,7 +6,7 @@
 
 **Key Files:**
 
-- `agent-winloss.js` / `summary.js` - Entry points for scrapers
+- `agent-winloss.js` / `summary.js` / `member-banks.js` - Entry points for scrapers
 - `src/scrapers/base-scraper.js` - Template Method pattern base class
 - `src/config/config.js` - Centralized environment configuration
 - `scheduler.js` - Multi-scraper priority queue scheduler
@@ -16,7 +16,8 @@
 
 ```bash
 npm start                    # Agent winloss scraper
-npm run summary              # Summary scraper
+npm run summary              # Summary scraper (every minute, HIGH priority)
+npm run member-banks         # Member banks scraper (pagination + checkpointing)
 npm run pm2:start:prod       # Production deployment (recommended)
 ```
 
@@ -52,10 +53,13 @@ src/
 └── scrapers/                 # Template Method pattern (OCP)
     ├── base-scraper.js       # Abstract base (run() template)
     ├── agent-winloss-scraper.js
-    └── summary-scraper.js
+    ├── summary-scraper.js
+    ├── member-banks-scraper.js    # Pagination + checkpointing
+    ├── online-member-scraper.js
+    └── member-inquiry-scraper.js
 ```
 
-**Entry Points:** `agent-winloss.js`, `summary.js` (initialize Config, Logger, Scraper and call `run()`)
+**Entry Points:** `agent-winloss.js`, `summary.js`, `member-banks.js`, `online-member.js`, `member-inquiry.js` (initialize Config, Logger, Scraper and call `run()`)
 
 ### SOLID Principles Applied
 
@@ -88,17 +92,17 @@ scheduler.js (priority queue) → agent-winloss.js / summary.js → BaseScraper.
 ```javascript
 class NewScraper extends BaseScraper {
   getScraperName() { return "my-scraper"; }
-  
+
   async fetchData(token, options) {
     // API calls with CSRF token
     return rawData;
   }
-  
+
   async processData(rawData, options) {
     // Transform API response
     return { rows: [...], footer: {...} };
   }
-  
+
   async saveToDatabase(processedData, options) {
     // Optional: DB persistence
   }
@@ -158,6 +162,80 @@ Multi-strategy approach to extract Laravel CSRF tokens ([src/core/csrf.js](../sr
 4. Regex pattern matching in HTML source
 
 **Why:** Target site is Laravel-based; different pages expose tokens differently.
+
+### Advanced Scraper Patterns
+
+#### Pagination with Checkpointing (Member Banks)
+
+The [member-banks-scraper.js](../src/scrapers/member-banks-scraper.js) demonstrates advanced patterns for large datasets:
+
+**Checkpoint/Resume System:**
+
+```javascript
+// Load checkpoint if scraper crashed mid-pagination
+const checkpoint = await this.loadCheckpoint();
+const startPage = checkpoint?.page_number || 1;
+const totalSaved = checkpoint?.records_saved || 0;
+
+// Save checkpoint after each page
+await this.saveCheckpoint(pageNumber, start, totalSaved);
+
+npm run member-banks         # member-banks scraper (with pagination)
+npm run online-member        # online-member scraper
+npm run member-inquiry       # member-inquiry scraper
+
+# Specific date range
+node agent-winloss.js --date-from=2025-12-20 --date-to=2025-12-20
+node summary.js --date-from=2025-12-20 --date-to=2025-12-20
+
+# Resume from checkpoint (member-banks only)
+# Checkpoint file: member-banks-checkpoint.json (auto-created during pagination)
+# Valid for 1 hour - automatically resumes if scraper crashes
+**Smart Pagination Stop Condition:**/ `member-banks-scraper.log` - Timestamped execution logs
+- `before_login.png` / `after_login.png` - Login flow screenshots
+- `session-cookies.json` - Saved authentication state
+- `member-banks-checkpoint.json` - Pagination checkpoint (auto-resume within 1 hour)
+const lastSavedRecords = await this.databaseStorage.getLastMemberBanks(2);
+
+// Stop pagination when we encounter existing records
+if (lastSavedRecords.some(saved =>
+  currentPageData.some(current => current.id === saved.bank_id)
+)) {
+  await this.logger.log("✓ Found existing records, stopping pagination");
+  break;
+}
+```
+
+**Batch Database Inserts:**
+
+```javascript
+// Insert 100 records per transaction for performance
+await this.databaseStorage.saveMemberBanksBatch(records);
+```
+
+**Why:** Handles 10,000+ records efficiently with crash recovery and early-stop optimization.
+
+**See:** [MEMBER_BANKS_GUIDE.md](../MEMBER_BANKS_GUIDE.md)
+
+#### SPA Navigation (Summary Scraper)
+
+The [summary-scraper.js](../src/scrapers/summary-scraper.js) demonstrates handling hash-router SPAs:
+
+```javascript
+// Navigate to dashboard with hash for SPA initialization
+const dashboardUrl = baseUrl + "/dashboard#";
+await this.page.goto(dashboardUrl, { waitUntil: "networkidle" });
+await this.page.waitForTimeout(3000); // Wait for SPA to load
+
+// Fetch from multiple API endpoints in parallel
+const results = await Promise.all([
+  this.fetchSummaryEndpoint(endpoints.transaction, token, options),
+  this.fetchSummaryEndpoint(endpoints.winlose, token, options),
+  this.fetchSummaryEndpoint(endpoints.bonus, token, options),
+]);
+```
+
+**Why:** Target site uses hash-based routing; must initialize SPA state before API calls.
 
 ## Development Workflows
 
@@ -354,7 +432,13 @@ The scraper validates database connection on startup - if connection fails, the 
 
 ### API Communication
 
-Scraper posts to `/agent/winloss-new/data` with:
+ScCurrent scheduler configuration:\*\*
+
+- `summary`: Every 1 minute (HIGH priority)
+- `agent-winloss`: Every 5 minutes (NORMAL priority)
+- `member-banks`, `online-member`, `member-inquiry`: Disabled in scheduler.js (run manually or enable as needed)
+
+\*\*raper posts to `/agent/winloss-new/data` with:
 
 ```javascript
 {
@@ -384,29 +468,36 @@ Follow the established pattern:
 5. Register in [scheduler.js](../scheduler.js) if automated scheduling needed
 
 **Example:**
+
 ```javascript
 class MemberScraper extends BaseScraper {
-  getScraperName() { return "member"; }
-  
+  getScraperName() {
+    return "member";
+  }
+
   async fetchData(token, { dateFrom, dateTo }) {
-    const response = await this.page.evaluate(async (url, data) => {
-      const res = await fetch(url, { 
-        method: 'POST', 
-        body: new URLSearchParams(data) 
-      });
-      return res.json();
-    }, this.config.memberApiEndpoint, {
-      date_from: dateFrom,
-      date_to: dateTo,
-      _token: token
-    });
+    const response = await this.page.evaluate(
+      async (url, data) => {
+        const res = await fetch(url, {
+          method: "POST",
+          body: new URLSearchParams(data),
+        });
+        return res.json();
+      },
+      this.config.memberApiEndpoint,
+      {
+        date_from: dateFrom,
+        date_to: dateTo,
+        _token: token,
+      }
+    );
     return response;
   }
-  
+
   async processData(rawData) {
     return {
       rows: rawData.data,
-      footer: rawData.footer
+      footer: rawData.footer,
     };
   }
 }
@@ -420,13 +511,20 @@ The scheduler supports multiple scrapers with priority queue. Add new scrapers i
 scheduler.registerScraper({
   name: "member",
   script: "member.js",
-  schedule: "*/15 * * * *",  // Every 15 minutes
-  priority: 0,  // 0 = NORMAL, 1 = HIGH
-  description: "Every 15 minutes"
+  schedule: "*/15 * * * *", // Every 15 minutes
+  priority: 0, // 0 = NORMAL, 1 = HIGH
+  description: "Every 15 minutes",
 });
 ```
 
-**Priority behavior:** Higher priority scrapers run first when multiple are queued. Scheduler is non-blocking - queues overlaps, doesn't kill running scrapers.
+**Priority behavior:** Higher priority scrapers run first when multiple are queued. Scheduler is non-blocking - queues overlaps, doesn't kill running scrapers. 8. **Pagination checkpoint stuck**: If `member-banks-checkpoint.json` exists and pagination behaves unexpectedly, delete it to start fresh. Checkpoint expires after 1 hour automatically. 9. **Member scrapers timeout**: These scrapers may take longer (member-banks can paginate 100+ pages). Increase Playwright timeout in `BrowserManager` if needed.
+
+## Additional Scraper Guides
+
+- [MEMBER_BANKS_GUIDE.md](../MEMBER_BANKS_GUIDE.md) - Member bank accounts scraper with pagination
+- [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) - PostgreSQL queries and schema details
+- [PM2_DEPLOYMENT.md](../PM2_DEPLOYMENT.md) - Production deployment best practices
+- [SCHEDULER_GUIDE.md](../SCHEDULER_GUIDE.md) - Scheduling and cron patterns
 
 ### Changing Output Format
 

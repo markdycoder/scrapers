@@ -21,7 +21,7 @@ class AgentWinlossScraper extends BaseScraper {
   }
 
   /**
-   * Fetch agent winloss data from API
+   * Fetch agent winloss data from API with retry logic for expired tokens
    */
   async fetchData(token, options) {
     await this.logger.log(
@@ -36,51 +36,108 @@ class AgentWinlossScraper extends BaseScraper {
       apiUrl += "/data";
     }
 
-    const payload = {
-      agent: "",
-      date_from: options.dateFrom,
-      date_to: options.dateTo,
-      limit: NaN,
-      start: NaN,
-      sort: "",
-      order: "",
-      _token: token,
-    };
+    const maxRetries = 3;
+    let currentToken = token;
+    let retryCount = 0;
 
-    await this.logger.log(`🌐 Making API request to: ${apiUrl}`);
+    while (retryCount < maxRetries) {
+      const payload = {
+        agent: "",
+        date_from: options.dateFrom,
+        date_to: options.dateTo,
+        limit: NaN,
+        start: NaN,
+        sort: "",
+        order: "",
+        _token: currentToken,
+      };
 
-    const response = await this.page.evaluate(
-      async ({ url, data }) => {
-        const formData = new URLSearchParams();
-        for (const [key, value] of Object.entries(data)) {
-          formData.append(key, value);
+      await this.logger.log(`🌐 Making API request to: ${apiUrl}`);
+
+      try {
+        const response = await this.page.evaluate(
+          async ({ url, data }) => {
+            const formData = new URLSearchParams();
+            for (const [key, value] of Object.entries(data)) {
+              formData.append(key, value);
+            }
+
+            const res = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type":
+                  "application/x-www-form-urlencoded; charset=UTF-8",
+                "X-Requested-With": "XMLHttpRequest",
+              },
+              body: formData.toString(),
+            });
+
+            return {
+              status: res.status,
+              data: res.ok ? await res.json() : null,
+            };
+          },
+          { url: apiUrl, data: payload }
+        );
+
+        // Handle 419 - Token expired
+        if (response.status === 419) {
+          await this.logger.warn(
+            `⚠️  CSRF token expired (419), re-authenticating... (attempt ${
+              retryCount + 1
+            }/${maxRetries})`
+          );
+          await this.authenticator.login(this.page);
+          await this.sessionManager.saveCookies(this.context);
+          currentToken = await this.csrfExtractor.extractToken(
+            this.page,
+            this.getCsrfPath()
+          );
+          retryCount++;
+          continue;
         }
 
-        const res = await fetch(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "X-Requested-With": "XMLHttpRequest",
-          },
-          body: formData.toString(),
-        });
+        // Handle other errors
+        if (response.status !== 200) {
+          throw new Error(`API request failed with status ${response.status}`);
+        }
 
-        return {
-          status: res.status,
-          data: await res.json(),
-        };
-      },
-      { url: apiUrl, data: payload }
-    );
+        // Success
+        await this.logger.log(
+          `✅ Received ${response.data.total} agent records`
+        );
+        await this.logger.log(`📈 Total agents: ${response.data.rows.length}`);
 
-    if (response.status !== 200) {
-      throw new Error(`API request failed with status ${response.status}`);
+        return response.data;
+      } catch (error) {
+        retryCount++;
+        await this.logger.warn(
+          `⚠️  Request attempt ${retryCount}/${maxRetries} failed: ${error.message}`
+        );
+
+        if (retryCount >= maxRetries) {
+          throw new Error(
+            `Failed to fetch agent winloss data after ${maxRetries} attempts: ${error.message}`
+          );
+        }
+
+        // Re-authenticate before retry
+        await this.logger.log("🔐 Re-authenticating before retry...");
+        await this.authenticator.login(this.page);
+        await this.sessionManager.saveCookies(this.context);
+        currentToken = await this.csrfExtractor.extractToken(
+          this.page,
+          this.getCsrfPath()
+        );
+
+        // Wait before retry
+        await this.page.waitForTimeout(1000);
+      }
     }
 
-    await this.logger.log(`✅ Received ${response.data.total} agent records`);
-    await this.logger.log(`📈 Total agents: ${response.data.rows.length}`);
-
-    return response.data;
+    throw new Error(
+      `Failed to fetch agent winloss data after ${maxRetries} attempts`
+    );
   }
 
   /**
