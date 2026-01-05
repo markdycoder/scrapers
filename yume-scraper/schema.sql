@@ -100,6 +100,7 @@ END;
 $$ language 'plpgsql';
 
 -- Create trigger to auto-update updated_at
+DROP TRIGGER IF EXISTS update_agent_winloss_updated_at ON agent_winloss;
 CREATE TRIGGER update_agent_winloss_updated_at 
     BEFORE UPDATE ON agent_winloss
     FOR EACH ROW
@@ -243,6 +244,7 @@ CREATE INDEX IF NOT EXISTS idx_summary_member_count ON summary(memberCount);
 CREATE INDEX IF NOT EXISTS idx_summary_raw_data ON summary USING GIN (raw_data);
 
 -- Create updated_at trigger for summary table
+DROP TRIGGER IF EXISTS update_summary_updated_at ON summary;
 CREATE TRIGGER update_summary_updated_at 
     BEFORE UPDATE ON summary
     FOR EACH ROW
@@ -319,6 +321,7 @@ CREATE INDEX IF NOT EXISTS idx_member_banks_scraped_at ON member_banks(scraped_a
 CREATE INDEX IF NOT EXISTS idx_member_banks_raw_data ON member_banks USING GIN (raw_data);
 
 -- Create trigger to auto-update last_updated_at
+DROP TRIGGER IF EXISTS update_member_banks_updated_at ON member_banks;
 CREATE TRIGGER update_member_banks_updated_at 
     BEFORE UPDATE ON member_banks
     FOR EACH ROW
@@ -392,6 +395,7 @@ CREATE INDEX IF NOT EXISTS idx_online_members_scraped_at ON online_members(scrap
 CREATE INDEX IF NOT EXISTS idx_online_members_raw_data ON online_members USING GIN (raw_data);
 
 -- Create trigger to auto-update last_updated_at
+DROP TRIGGER IF EXISTS update_online_members_updated_at ON online_members;
 CREATE TRIGGER update_online_members_updated_at 
     BEFORE UPDATE ON online_members
     FOR EACH ROW
