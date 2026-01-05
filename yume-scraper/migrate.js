@@ -58,37 +58,15 @@ async function migrate() {
     const client = await pool.connect();
     console.log("✅ Connected to database\n");
 
-    // Check if tables already exist
-    console.log("🔍 Checking existing schema...");
-    const existingTables = await client.query(`
-      SELECT table_name 
-      FROM information_schema.tables 
-      WHERE table_schema = 'public' 
-        AND table_type = 'BASE TABLE'
-        AND table_name IN ('agent_winloss', 'agent_winloss_summary')
-      ORDER BY table_name;
-    `);
+    // Read schema file
+    console.log("📄 Reading schema.sql...");
+    const schema = await readFile("schema.sql", "utf-8");
+    console.log("✅ Schema file loaded\n");
 
-    if (existingTables.rows.length > 0) {
-      console.log("⚠️  Tables already exist:");
-      existingTables.rows.forEach((row) => {
-        console.log(`   - ${row.table_name}`);
-      });
-      console.log("\n💡 Schema is already applied. No migration needed.");
-      console.log(
-        "   To recreate tables, drop them first or use --force flag\n"
-      );
-    } else {
-      // Read schema file
-      console.log("📄 Reading schema.sql...");
-      const schema = await readFile("schema.sql", "utf-8");
-      console.log("✅ Schema file loaded\n");
-
-      // Execute migration
-      console.log("🚀 Applying migration...");
-      await client.query(schema);
-      console.log("✅ Migration completed successfully!\n");
-    }
+    // Execute migration (uses IF NOT EXISTS, so safe to run multiple times)
+    console.log("🚀 Applying migration...");
+    await client.query(schema);
+    console.log("✅ Migration completed successfully!\n");
 
     // Verify tables created
     console.log("🔍 Verifying tables...");
