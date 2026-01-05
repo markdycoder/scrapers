@@ -88,11 +88,92 @@ class BaseScraper {
 
       await this.logCompletion();
       await this.logger.separator("Scraper completed successfully");
+
+      return { success: true, data: processedData };
     } catch (error) {
       await this.handleError(error);
-      throw error;
+      return { success: false, error: error.message };
     } finally {
       await this.cleanup();
+    }
+  }
+
+  /**
+   * Parallel execution mode - uses shared browser/context
+   * Skips browser launch and authentication (already done by parallel manager)
+   */
+  async runParallel(options = {}) {
+    const {
+      browser,
+      context,
+      page,
+      sharedSession,
+      abortSignal,
+      ...restOptions
+    } = options;
+
+    try {
+      // Use provided browser/context/page instead of creating new ones
+      this.context = context;
+      this.page = page;
+
+      // Check abort signal before starting
+      if (abortSignal && abortSignal.aborted) {
+        return { success: false, error: "Aborted before execution" };
+      }
+
+      // Skip authentication (already done by parallel manager)
+      await this.logger.log(`🔐 Using shared login session (parallel mode)`);
+
+      // Extract CSRF token if needed
+      const token = await this.extractCsrf(restOptions);
+
+      // Check abort signal before fetching data
+      if (abortSignal && abortSignal.aborted) {
+        return { success: false, error: "Aborted before data fetch" };
+      }
+
+      // Fetch data
+      const rawData = await this.fetchData(token, restOptions);
+
+      // Check abort signal before processing data
+      if (abortSignal && abortSignal.aborted) {
+        return { success: false, error: "Aborted before data processing" };
+      }
+
+      // Process data
+      const processedData = await this.processData(rawData, restOptions);
+
+      // Save outputs
+      await this.saveOutputs(processedData, restOptions);
+
+      // Save to database if implemented
+      if (this.saveToDatabase) {
+        try {
+          await this.databaseStorage.testConnection();
+          await this.saveToDatabase(processedData, restOptions);
+        } catch (error) {
+          await this.logger.warn(`Database save failed: ${error.message}`);
+        }
+      }
+
+      await this.logCompletion();
+
+      return { success: true, data: processedData };
+    } catch (error) {
+      await this.handleError(error);
+      return { success: false, error: error.message };
+    } finally {
+      // Close page (but not browser/context - managed by parallel manager)
+      if (this.page && !this.page.isClosed()) {
+        await this.page.close().catch(() => {});
+      }
+
+      // Close database connection
+      await this.databaseStorage.close();
+
+      // Note: Lock is NOT released here in parallel mode
+      // The parallel-scraper.js manages authentication lock centrally
     }
   }
 
@@ -176,7 +257,15 @@ class BaseScraper {
    */
   async extractCsrf(options) {
     const targetPath = this.getCsrfPath ? this.getCsrfPath() : "/";
-    return await this.csrfExtractor.extractToken(this.page, targetPath);
+    // Pass baseUrl from config if available (needed for parallel mode)
+    const baseUrl = this.config.loginUrl
+      ? this.config.loginUrl.split("/").slice(0, 3).join("/")
+      : null;
+    return await this.csrfExtractor.extractToken(
+      this.page,
+      targetPath,
+      baseUrl
+    );
   }
 
   /**

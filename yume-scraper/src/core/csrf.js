@@ -13,7 +13,11 @@ class CsrfExtractor {
    * Extract CSRF token from the authenticated page with caching
    * Uses multiple strategies to find the token
    */
-  async extractToken(page, targetPagePath = "/agent/winloss-new") {
+  async extractToken(
+    page,
+    targetPagePath = "/agent/winloss-new",
+    baseUrl = null
+  ) {
     // Check cache first
     const cachedToken = this.getCachedToken(targetPagePath);
     if (cachedToken) {
@@ -24,7 +28,17 @@ class CsrfExtractor {
     await this.logger.log("🔍 Extracting CSRF token...");
 
     // Navigate to target page to get token
-    const baseUrl = page.url().split("/").slice(0, 3).join("/");
+    // If baseUrl not provided, try to get from current page URL (fallback to config if needed)
+    if (!baseUrl) {
+      const currentUrl = page.url();
+      if (currentUrl && !currentUrl.includes("about:blank")) {
+        baseUrl = currentUrl.split("/").slice(0, 3).join("/");
+      } else {
+        // If page is still at about:blank, we need the base URL passed in
+        throw new Error("Base URL required when page hasn't navigated yet");
+      }
+    }
+
     const targetUrl = baseUrl + targetPagePath;
 
     await page.goto(targetUrl, {
