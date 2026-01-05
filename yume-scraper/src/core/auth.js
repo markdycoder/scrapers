@@ -40,6 +40,12 @@ class Authenticator {
     await this.logger.log(`Page title: "${pageTitle}"`);
     await this.logger.log(`Page URL: ${pageUrl}`);
 
+    // Check if already logged in (redirected to dashboard)
+    if (pageUrl.includes('/dashboard')) {
+      await this.logger.log("✓ Already logged in, skipping login form");
+      return;
+    }
+
     // Wait for form elements with longer timeout
     await this.logger.log("⏳ Waiting for login form elements...");
     await page.waitForSelector('input[name="username"]', { timeout: 30000 });

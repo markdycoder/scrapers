@@ -87,6 +87,10 @@ class AgentWinlossScraper extends BaseScraper {
               retryCount + 1
             }/${maxRetries})`
           );
+          
+          // Invalidate cached token to force fresh extraction
+          this.csrfExtractor.invalidateToken(this.getCsrfPath());
+          
           await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
@@ -127,6 +131,10 @@ class AgentWinlossScraper extends BaseScraper {
 
         // Re-authenticate before retry
         await this.logger.log("🔐 Re-authenticating before retry...");
+        
+        // Invalidate cached token to force fresh extraction
+        this.csrfExtractor.invalidateToken(this.getCsrfPath());
+        
         await this.coordinatedLogin();
         currentToken = await this.csrfExtractor.extractToken(
           this.page,

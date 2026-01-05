@@ -116,6 +116,10 @@ class SummaryScraper extends BaseScraper {
               retryCount + 1
             }/${maxRetries})`
           );
+          
+          // Invalidate cached token to force fresh extraction
+          this.csrfExtractor.invalidateToken("/dashboard");
+          
           await this.coordinatedLogin();
           const newToken = await this.csrfExtractor.extractToken(
             this.page,
@@ -162,6 +166,10 @@ class SummaryScraper extends BaseScraper {
 
         // Re-authenticate before retry
         await this.logger.log("🔐 Re-authenticating before retry...");
+        
+        // Invalidate cached token to force fresh extraction
+        this.csrfExtractor.invalidateToken("/dashboard");
+        
         await this.coordinatedLogin();
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
