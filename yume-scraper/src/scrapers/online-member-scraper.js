@@ -7,7 +7,7 @@ import { format } from "date-fns";
  * Online Member Scraper
  * Extends BaseScraper to implement online member activity tracking
  * Follows Liskov Substitution Principle - can be used anywhere BaseScraper is expected
- * 
+ *
  * Optimizations:
  * - Batch database inserts (100 records per transaction)
  * - Checkpoint/resume system for crash recovery
@@ -44,18 +44,23 @@ class OnlineMemberScraper extends BaseScraper {
         const data = await readFile(this.checkpointFile, "utf-8");
         const checkpoint = JSON.parse(data);
         const age = Date.now() - new Date(checkpoint.timestamp).getTime();
-        
+
         // Only use checkpoint if less than 1 hour old and same date
-        const checkpointDate = format(new Date(checkpoint.date_from), "yyyy-MM-dd");
+        const checkpointDate = format(
+          new Date(checkpoint.date_from),
+          "yyyy-MM-dd"
+        );
         const currentDate = format(new Date(), "yyyy-MM-dd");
-        
+
         if (age < 60 * 60 * 1000 && checkpointDate === currentDate) {
           await this.logger.log(
             `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
           );
           return checkpoint;
         } else {
-          await this.logger.log("⏰ Checkpoint expired or date changed, starting fresh");
+          await this.logger.log(
+            "⏰ Checkpoint expired or date changed, starting fresh"
+          );
           await this.clearCheckpoint();
         }
       }
@@ -128,7 +133,7 @@ class OnlineMemberScraper extends BaseScraper {
 
     // Try to load checkpoint
     const checkpoint = await this.loadCheckpoint();
-    
+
     let start = checkpoint ? checkpoint.start : 0;
     let pageNumber = checkpoint ? checkpoint.page_number : 1;
     let totalSaved = checkpoint ? checkpoint.records_saved : 0;
@@ -214,8 +219,7 @@ class OnlineMemberScraper extends BaseScraper {
             await this.logger.warn(
               "⚠️  CSRF token expired (419), re-authenticating..."
             );
-            await this.authenticator.login(this.page);
-            await this.sessionManager.saveCookies(this.context);
+            await this.coordinatedLogin();
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
               this.getCsrfPath()
@@ -248,8 +252,7 @@ class OnlineMemberScraper extends BaseScraper {
 
           // Re-authenticate before retry
           await this.logger.log("🔐 Re-authenticating before retry...");
-          await this.authenticator.login(this.page);
-          await this.sessionManager.saveCookies(this.context);
+          await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
             this.getCsrfPath()
@@ -291,13 +294,17 @@ class OnlineMemberScraper extends BaseScraper {
 
       // Process and save this page immediately to database (batch insert)
       if (pageData.rows.length > 0) {
-        const processedRows = this.processPageRows(pageData.rows, dateFrom, dateTo);
+        const processedRows = this.processPageRows(
+          pageData.rows,
+          dateFrom,
+          dateTo
+        );
         const saved = await this.savePageToDatabaseBatch(processedRows);
         totalSaved += saved;
         await this.logger.log(
           `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
         );
-        
+
         // Save checkpoint after each successful page
         await this.saveCheckpoint(
           pageNumber + 1,
@@ -336,7 +343,9 @@ class OnlineMemberScraper extends BaseScraper {
 
     // Wait for any pending B2 uploads to complete
     if (this.b2UploadQueue.length > 0) {
-      await this.logger.log(`⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`);
+      await this.logger.log(
+        `⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`
+      );
       await Promise.all(this.b2UploadQueue);
       await this.logger.log("✅ All B2 uploads completed");
     }
@@ -452,7 +461,7 @@ class OnlineMemberScraper extends BaseScraper {
 
       processedRows.forEach((row) => {
         const rowPlaceholders = [];
-        
+
         // Add all 15 values for this row
         rowPlaceholders.push(`$${paramIndex++}`); // member_id
         rowPlaceholders.push(`$${paramIndex++}`); // account
@@ -468,9 +477,13 @@ class OnlineMemberScraper extends BaseScraper {
         rowPlaceholders.push(`$${paramIndex++}`); // date_from
         rowPlaceholders.push(`$${paramIndex++}`); // date_to
         rowPlaceholders.push(`$${paramIndex++}`); // raw_data
-        
-        placeholders.push(`(${rowPlaceholders.join(", ")}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`);
-        
+
+        placeholders.push(
+          `(${rowPlaceholders.join(
+            ", "
+          )}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+        );
+
         // Add actual values
         values.push(
           row.member_id,
@@ -529,12 +542,11 @@ class OnlineMemberScraper extends BaseScraper {
 
       await this.databaseStorage.query(query, values);
       return processedRows.length;
-      
     } catch (error) {
       await this.logger.error(
         `Batch insert failed: ${error.message}, falling back to individual inserts`
       );
-      
+
       // Fallback to individual inserts if batch fails
       return await this.savePageToDatabaseIndividual(processedRows);
     }
@@ -694,13 +706,15 @@ class OnlineMemberScraper extends BaseScraper {
 
     // Queue B2 uploads asynchronously (don't wait)
     if (files.length > 0 && this.b2Storage.isEnabled()) {
-      await this.logger.log(`📤 Queueing ${files.length} files for B2 upload...`);
-      
+      await this.logger.log(
+        `📤 Queueing ${files.length} files for B2 upload...`
+      );
+
       // Upload in background without blocking
       const uploadPromise = this.b2Storage.uploadBatch(files).catch((error) => {
         this.logger.warn(`B2 upload failed: ${error.message}`);
       });
-      
+
       // Store promise to wait for it at the end
       this.b2UploadQueue.push(uploadPromise);
     }
@@ -748,11 +762,7 @@ class OnlineMemberScraper extends BaseScraper {
         "json"
       );
 
-      const result = await this.fileStorage.saveJson(
-        data,
-        filename,
-        directory
-      );
+      const result = await this.fileStorage.saveJson(data, filename, directory);
 
       return {
         path: result.path,
