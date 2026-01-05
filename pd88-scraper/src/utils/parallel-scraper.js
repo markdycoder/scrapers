@@ -188,6 +188,10 @@ async function runScrapersInParallel(
     // Wait a moment to ensure cookies are fully set
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
+    // Create abort controller for early termination on session expiry
+    const abortController = new AbortController();
+    let sessionExpired = false;
+
     // Create parallel execution promises
     logInfo(`🚀 Starting ${scraperConfigs.length} scrapers in parallel...`);
     const scraperPromises = scraperConfigs.map(async (config) => {
@@ -196,6 +200,18 @@ async function runScrapersInParallel(
       scraperTimer.start();
 
       try {
+        // Check if abort was signaled before starting
+        if (abortController.signal.aborted) {
+          scraperTimer.end();
+          logWarn(`${name} scraper aborted due to session expiry`);
+          return {
+            name,
+            result: { success: false, error: "Aborted - session expired" },
+            success: false,
+            aborted: true,
+          };
+        }
+
         // Validate browser/context are still connected
         if (!browser.isConnected()) {
           throw new Error("Browser disconnected before scraper execution");
@@ -211,18 +227,54 @@ async function runScrapersInParallel(
           page,
           dbConnected,
           sharedSession: true,
+          abortSignal: abortController.signal,
         });
 
         const duration = scraperTimer.end();
-        logSuccess(`${name} scraper completed in ${duration}ms`);
 
+        // Check for session errors immediately after completion
+        if (!result.success && result.error) {
+          const isSessionErr =
+            result.error.includes("SESSION_EXPIRED") ||
+            result.error.includes("button not found") ||
+            result.error.includes("redirected to login") ||
+            result.error.includes("unauthorized") ||
+            result.error.includes("authentication failed");
+
+          if (isSessionErr && !sessionExpired) {
+            sessionExpired = true;
+            logError(
+              `🛑 ${name} detected session expiry - aborting other scrapers`
+            );
+            abortController.abort();
+          }
+        }
+
+        logSuccess(`${name} scraper completed in ${duration}ms`);
         return { name, result, success: result.success };
       } catch (error) {
         scraperTimer.end();
-        logError(`${name} scraper failed`, error);
+
+        // Check if this is a session error
+        const isSessionErr =
+          error.message &&
+          (error.message.includes("SESSION_EXPIRED") ||
+            error.message.includes("button not found") ||
+            error.message.includes("redirected to login") ||
+            error.message.includes("unauthorized") ||
+            error.message.includes("authentication failed"));
+
+        if (isSessionErr && !sessionExpired) {
+          sessionExpired = true;
+          logError(
+            `🛑 ${name} detected session expiry - aborting other scrapers`
+          );
+          abortController.abort();
+        } else {
+          logError(`${name} scraper failed`, error);
+        }
 
         // Return failure result instead of throwing
-        // This allows other scrapers to complete before handling session expiry
         return {
           name,
           result: { success: false, error: error.message },
@@ -231,7 +283,7 @@ async function runScrapersInParallel(
       }
     });
 
-    // Wait for all scrapers to complete (even if some fail)
+    // Wait for all scrapers to complete (even if some fail or abort)
     logInfo("⏳ Waiting for all scrapers to complete...");
     const settledResults = await Promise.allSettled(scraperPromises);
 
