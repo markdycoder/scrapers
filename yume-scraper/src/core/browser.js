@@ -42,6 +42,10 @@ class BrowserManager {
     this.browser = await chromium.launch(launchOptions);
     this.context = await this.browser.newContext();
 
+    // Set default timeout to 60 seconds for better reliability
+    this.context.setDefaultTimeout(60000);
+    this.context.setDefaultNavigationTimeout(60000);
+
     return this.context;
   }
 

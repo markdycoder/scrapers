@@ -20,7 +20,7 @@ class Authenticator {
 
     await this.logger.log("⏳ Waiting for login page to fully load...");
     try {
-      await page.waitForLoadState("networkidle", { timeout: 10000 });
+      await page.waitForLoadState("networkidle", { timeout: 20000 });
     } catch (error) {
       await this.logger.info(
         "Network activity still ongoing, proceeding anyway"
@@ -40,9 +40,11 @@ class Authenticator {
     await this.logger.log(`Page title: "${pageTitle}"`);
     await this.logger.log(`Page URL: ${pageUrl}`);
 
-    // Wait for form elements
-    await page.waitForSelector('input[name="username"]', { timeout: 10000 });
-    await page.waitForSelector('input[name="password"]', { timeout: 10000 });
+    // Wait for form elements with longer timeout
+    await this.logger.log("⏳ Waiting for login form elements...");
+    await page.waitForSelector('input[name="username"]', { timeout: 30000 });
+    await page.waitForSelector('input[name="password"]', { timeout: 30000 });
+    await this.logger.log("✓ Login form elements found");
 
     await this.logger.log("🔐 Filling and submitting login...");
 
@@ -62,12 +64,13 @@ class Authenticator {
       await Promise.all([
         page.waitForNavigation({
           waitUntil: "domcontentloaded",
-          timeout: 45000,
+          timeout: 60000,
         }),
         page.click('button[type="submit"]'),
       ]);
     } catch (error) {
       await this.logger.warn("Navigation timeout, checking current state...");
+      await this.logger.warn(`Error: ${error.message}`);
     }
 
     // Brief wait for page to stabilize
