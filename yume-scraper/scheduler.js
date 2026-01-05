@@ -321,29 +321,30 @@ scheduler.registerScraper({
   description: "Every 5 minutes",
 });
 
-scheduler.registerScraper({
-  name: "member-banks",
-  script: "member-banks.js",
-  schedule: "*/15 * * * *", // Every 15 minutes
-  priority: 0, // NORMAL priority
-  description: "Every 15 minutes",
-});
+// Disabled scrapers - uncomment to re-enable
+// scheduler.registerScraper({
+//   name: "member-banks",
+//   script: "member-banks.js",
+//   schedule: "*/15 * * * *", // Every 15 minutes
+//   priority: 0, // NORMAL priority
+//   description: "Every 15 minutes",
+// });
 
-scheduler.registerScraper({
-  name: "online-member",
-  script: "online-member.js",
-  schedule: "*/15 * * * *", // Every 15 minutes
-  priority: 0, // NORMAL priority
-  description: "Every 15 minutes",
-});
+// scheduler.registerScraper({
+//   name: "online-member",
+//   script: "online-member.js",
+//   schedule: "*/15 * * * *", // Every 15 minutes
+//   priority: 0, // NORMAL priority
+//   description: "Every 15 minutes",
+// });
 
-scheduler.registerScraper({
-  name: "member-inquiry",
-  script: "member-inquiry.js",
-  schedule: "*/15 * * * *", // Every 15 minutes
-  priority: 0, // NORMAL priority
-  description: "Every 15 minutes",
-});
+// scheduler.registerScraper({
+//   name: "member-inquiry",
+//   script: "member-inquiry.js",
+//   schedule: "*/15 * * * *", // Every 15 minutes
+//   priority: 0, // NORMAL priority
+//   description: "Every 15 minutes",
+// });
 
 // Start scheduler
 scheduler.start();
