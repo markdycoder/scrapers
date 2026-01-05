@@ -81,7 +81,7 @@ async function runAllScrapersParallel(
   const scraperConfigs = [
     { name: "Summary", scraperFunction: scrapeSummaryReport },
     { name: "Member", scraperFunction: scrapeMemberReport },
-    { name: "Betlist", scraperFunction: scrapeBetlistReport },
+    // { name: "Betlist", scraperFunction: scrapeBetlistReport }, // Temporarily disabled
     {
       name: "Credit Statement",
       scraperFunction: scrapeCreditStatementReport,

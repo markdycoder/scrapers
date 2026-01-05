@@ -20,8 +20,35 @@ const {
   clearSession,
   getSessionAge,
 } = require("./session-manager");
-const { handleSessionExpiry } = require("./session-recovery");
+const { handleSessionExpiry, isSessionError } = require("./session-recovery");
 const { CONFIG } = require("../config");
+
+/**
+ * Create browser context with stealth settings
+ * @param {Browser} browser - Browser instance
+ * @returns {Promise<BrowserContext>} Configured browser context
+ */
+async function createStealthContext(browser) {
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    viewport: { width: 1920, height: 1080 },
+    locale: "en-US",
+    timezoneId: "Asia/Manila",
+    extraHTTPHeaders: {
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+  });
+
+  // Hide webdriver property
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", {
+      get: () => undefined,
+    });
+  });
+
+  return context;
+}
 
 /**
  * Run all scrapers in parallel using multiple tabs in a single browser
@@ -87,24 +114,7 @@ async function runScrapersInParallel(
     // Create or reuse browser context
     // Validate context is still usable before reusing
     if (!context) {
-      context = await browser.newContext({
-        userAgent:
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        viewport: { width: 1920, height: 1080 },
-        locale: "en-US",
-        timezoneId: "Asia/Manila",
-        extraHTTPHeaders: {
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-      });
-
-      // Hide webdriver property
-      await context.addInitScript(() => {
-        Object.defineProperty(navigator, "webdriver", {
-          get: () => undefined,
-        });
-      });
-
+      context = await createStealthContext(browser);
       logInfo("📋 Created new browser context with stealth settings");
       needsLogin = true;
     } else {
@@ -115,24 +125,7 @@ async function runScrapersInParallel(
         logInfo("♻️  Reusing existing browser context");
       } catch (contextError) {
         logInfo("⚠️  Previous context is closed, creating new one");
-        context = await browser.newContext({
-          userAgent:
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          viewport: { width: 1920, height: 1080 },
-          locale: "en-US",
-          timezoneId: "Asia/Manila",
-          extraHTTPHeaders: {
-            "Accept-Language": "en-US,en;q=0.9",
-          },
-        });
-
-        // Hide webdriver property
-        await context.addInitScript(() => {
-          Object.defineProperty(navigator, "webdriver", {
-            get: () => undefined,
-          });
-        });
-
+        context = await createStealthContext(browser);
         logInfo("📋 Created new browser context with stealth settings");
         needsLogin = true;
       }
@@ -144,23 +137,34 @@ async function runScrapersInParallel(
       const loadSuccess = await loadCookies(context);
 
       if (loadSuccess) {
-        // Verify the session is actually valid by testing a protected page
-        const testPage = await context.newPage();
-        const sessionVerified = await verifySession(
-          testPage,
-          CONFIG.URLS.REPORTS
-        );
-        await testPage.close();
+        const sessionAge = getSessionAge();
 
-        if (sessionVerified) {
+        // Option B: Skip verification if session is very fresh (<5 minutes)
+        if (sessionAge < 5) {
           logSuccess(
-            `✅ Session restored successfully (age: ${getSessionAge()} minutes)`
+            `✅ Session is fresh (${sessionAge} minutes old), skipping verification`
           );
           needsLogin = false;
         } else {
-          logInfo("⚠️  Saved session is invalid, will perform fresh login");
-          clearSession();
-          needsLogin = true;
+          // Verify the session is actually valid by testing a protected page
+          logInfo(`🔍 Verifying session (age: ${sessionAge} minutes)...`);
+          const testPage = await context.newPage();
+          const sessionVerified = await verifySession(
+            testPage,
+            CONFIG.URLS.REPORTS
+          );
+          await testPage.close();
+
+          if (sessionVerified) {
+            logSuccess(
+              `✅ Session restored successfully (age: ${sessionAge} minutes)`
+            );
+            needsLogin = false;
+          } else {
+            logInfo("⚠️  Saved session is invalid, will perform fresh login");
+            clearSession();
+            needsLogin = true;
+          }
         }
       }
     } else if (needsLogin) {
@@ -191,6 +195,8 @@ async function runScrapersInParallel(
     // Create abort controller for early termination on session expiry
     const abortController = new AbortController();
     let sessionExpired = false;
+    const createdPages = []; // Option A: Track pages for cleanup
+    let abortTimeoutId = null; // Option C: Timeout for forced cleanup
 
     // Create parallel execution promises
     logInfo(`🚀 Starting ${scraperConfigs.length} scrapers in parallel...`);
@@ -219,6 +225,7 @@ async function runScrapersInParallel(
 
         // Create new page from context - will inherit session
         const page = await context.newPage();
+        createdPages.push(page); // Option A: Track page for cleanup
         logInfo(`📑 Created new tab for ${name} scraper`);
 
         // Execute scraper with the browser and page
@@ -233,20 +240,21 @@ async function runScrapersInParallel(
         const duration = scraperTimer.end();
 
         // Check for session errors immediately after completion
-        if (!result.success && result.error) {
-          const isSessionErr =
-            result.error.includes("SESSION_EXPIRED") ||
-            result.error.includes("button not found") ||
-            result.error.includes("redirected to login") ||
-            result.error.includes("unauthorized") ||
-            result.error.includes("authentication failed");
-
-          if (isSessionErr && !sessionExpired) {
+        if (!result.success && result.error && isSessionError(result.error)) {
+          if (!sessionExpired) {
             sessionExpired = true;
             logError(
               `🛑 ${name} detected session expiry - aborting other scrapers`
             );
             abortController.abort();
+
+            // Option C: Force cleanup after 10 seconds if scrapers don't respect abort
+            abortTimeoutId = setTimeout(async () => {
+              logWarn("⏰ Abort timeout reached - forcing page cleanup");
+              await Promise.all(
+                createdPages.map((p) => p.close().catch(() => {}))
+              );
+            }, 10000);
           }
         }
 
@@ -256,20 +264,22 @@ async function runScrapersInParallel(
         scraperTimer.end();
 
         // Check if this is a session error
-        const isSessionErr =
-          error.message &&
-          (error.message.includes("SESSION_EXPIRED") ||
-            error.message.includes("button not found") ||
-            error.message.includes("redirected to login") ||
-            error.message.includes("unauthorized") ||
-            error.message.includes("authentication failed"));
+        if (error.message && isSessionError(error.message)) {
+          if (!sessionExpired) {
+            sessionExpired = true;
+            logError(
+              `🛑 ${name} detected session expiry - aborting other scrapers`
+            );
+            abortController.abort();
 
-        if (isSessionErr && !sessionExpired) {
-          sessionExpired = true;
-          logError(
-            `🛑 ${name} detected session expiry - aborting other scrapers`
-          );
-          abortController.abort();
+            // Option C: Force cleanup after 10 seconds if scrapers don't respect abort
+            abortTimeoutId = setTimeout(async () => {
+              logWarn("⏰ Abort timeout reached - forcing page cleanup");
+              await Promise.all(
+                createdPages.map((p) => p.close().catch(() => {}))
+              );
+            }, 10000);
+          }
         } else {
           logError(`${name} scraper failed`, error);
         }
@@ -286,6 +296,21 @@ async function runScrapersInParallel(
     // Wait for all scrapers to complete (even if some fail or abort)
     logInfo("⏳ Waiting for all scrapers to complete...");
     const settledResults = await Promise.allSettled(scraperPromises);
+
+    // Option C: Clear abort timeout if it was set
+    if (abortTimeoutId) {
+      clearTimeout(abortTimeoutId);
+      logInfo("✅ Abort timeout cleared - all scrapers completed normally");
+    }
+
+    // Option A: Close all tracked pages that weren't closed by scrapers
+    const pageCleanupPromises = createdPages.map((page) =>
+      page.isClosed() ? Promise.resolve() : page.close().catch(() => {})
+    );
+    await Promise.all(pageCleanupPromises);
+    if (pageCleanupPromises.length > 0) {
+      logInfo(`🧹 Cleaned up ${createdPages.length} tracked pages`);
+    }
 
     // Process settled results
     const scraperResults = settledResults.map((settled, index) => {
@@ -324,28 +349,23 @@ async function runScrapersInParallel(
     results.context = context;
 
     // Print summary
-    console.log("\n" + "=".repeat(60));
-    console.log("📊 PARALLEL EXECUTION COMPLETED");
-    console.log("=".repeat(60));
-    console.log(`⏱️  Total duration: ${results.totalDuration}`);
-    console.log("\nResults:");
+    logInfo("\n" + "=".repeat(60));
+    logInfo("📊 PARALLEL EXECUTION COMPLETED");
+    logInfo("=".repeat(60));
+    logInfo(`⏱️  Total duration: ${results.totalDuration}`);
+    logInfo("\nResults:");
 
     scraperResults.forEach(({ name, success }) => {
       const status = success ? "✅ Success" : "❌ Failed";
-      console.log(`  ${name.padEnd(30)} ${status}`);
+      logInfo(`  ${name.padEnd(30)} ${status}`);
     });
 
-    console.log("=".repeat(60) + "\n");
+    logInfo("=".repeat(60) + "\n");
 
     // Check if any scraper had session-related failures
     const hasSessionErrors = scraperResults.some(
       ({ success, result }) =>
-        !success &&
-        result &&
-        result.error &&
-        (result.error.includes("SESSION_EXPIRED") ||
-          result.error.includes("button not found") ||
-          result.error.includes("redirected to login"))
+        !success && result && result.error && isSessionError(result.error)
     );
 
     if (hasSessionErrors) {
@@ -384,13 +404,9 @@ async function runScrapersInParallel(
         ) ||
         error.message.includes("Browser disconnected"));
 
-    const isSessionError =
-      error.message &&
-      (error.message.includes("SESSION_EXPIRED") ||
-        error.message.includes("button not found") ||
-        error.message.includes("redirected to login"));
+    const hasSessionError = error.message && isSessionError(error.message);
 
-    if (isBrowserClosed || isSessionError) {
+    if (isBrowserClosed || hasSessionError) {
       logError("🛑 Browser/Session error detected - Forcing cleanup");
       clearSession();
 
