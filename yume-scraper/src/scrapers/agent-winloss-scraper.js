@@ -92,6 +92,11 @@ class AgentWinlossScraper extends BaseScraper {
             this.page,
             this.getCsrfPath()
           );
+
+          // Exponential backoff: 1s, 2s, 4s
+          const backoffDelay = Math.pow(2, retryCount) * 1000;
+          await this.page.waitForTimeout(backoffDelay);
+
           retryCount++;
           continue;
         }
@@ -128,8 +133,9 @@ class AgentWinlossScraper extends BaseScraper {
           this.getCsrfPath()
         );
 
-        // Wait before retry
-        await this.page.waitForTimeout(1000);
+        // Exponential backoff: 1s, 2s, 4s
+        const backoffDelay = Math.pow(2, retryCount - 1) * 1000;
+        await this.page.waitForTimeout(backoffDelay);
       }
     }
 

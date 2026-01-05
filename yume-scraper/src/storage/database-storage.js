@@ -28,8 +28,8 @@ class DatabaseStorage {
       database: this.config.database.name,
       user: this.config.database.user,
       password: this.config.database.password,
-      max: this.config.database.maxConnections,
-      idleTimeoutMillis: 30000,
+      max: this.config.database.maxConnections || 5, // Reduced from 10 to 5
+      idleTimeoutMillis: 60000, // Increased from 30s to 60s for reuse
       connectionTimeoutMillis: 10000,
     };
 
