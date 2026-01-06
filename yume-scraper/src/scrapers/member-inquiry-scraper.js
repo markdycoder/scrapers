@@ -833,21 +833,13 @@ class MemberInquiryScraper extends BaseScraper {
   }
 
   /**
-   * Process member inquiry data - transform raw rows
+   * Process member inquiry data (stream processing mode)
+   * Records already saved during pagination, just capture HTML
    */
   async processData(rawData, options) {
     await this.logger.log(
-      `🔄 Processing ${rawData.rows.length} records from ${rawData.pages_fetched} pages`
+      `🔄 Processing complete: ${rawData.records_saved} records saved from ${rawData.pages_fetched} pages`
     );
-
-    // Process all rows (duplicates already filtered during fetch)
-    const processedRows = this.processPageRows(
-      rawData.rows,
-      rawData.created_from,
-      rawData.created_to
-    );
-
-    await this.logger.log(`   ✓ ${processedRows.length} new records to save`);
 
     // Capture page HTML for offline viewing
     const pageHtml = await this.capturePageHtml();
@@ -855,11 +847,11 @@ class MemberInquiryScraper extends BaseScraper {
     await this.logger.log("✅ Data processing complete");
 
     return {
-      rows: processedRows,
+      records_saved: rawData.records_saved,
       summary: {
         total: rawData.total,
         pages_fetched: rawData.pages_fetched,
-        new_records: processedRows.length,
+        records_saved: rawData.records_saved,
         created_from: rawData.created_from,
         created_to: rawData.created_to,
       },
