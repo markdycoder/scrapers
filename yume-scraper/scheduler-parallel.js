@@ -7,6 +7,7 @@ import AgentWinlossScraper from "./src/scrapers/agent-winloss-scraper.js";
 import SummaryScraper from "./src/scrapers/summary-scraper.js";
 import MemberBanksScraper from "./src/scrapers/member-banks-scraper.js";
 import MemberInquiryScraper from "./src/scrapers/member-inquiry-scraper.js";
+import OnlineMemberScraper from "./src/scrapers/online-member-scraper.js";
 
 /**
  * Parallel Scraper Scheduler
@@ -338,6 +339,14 @@ scheduler.registerScraper({
 scheduler.registerScraper({
   name: "member-inquiry",
   scraperClass: MemberInquiryScraper,
+  schedule: "*/15 * * * *", // Every 15 minutes
+  priority: 0,
+  description: "Every 15 minutes",
+});
+
+scheduler.registerScraper({
+  name: "online-member",
+  scraperClass: OnlineMemberScraper,
   schedule: "*/15 * * * *", // Every 15 minutes
   priority: 0,
   description: "Every 15 minutes",
