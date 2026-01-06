@@ -375,13 +375,13 @@ scheduler.registerScraper({
 });
 
 // Disabled scrapers - uncomment to re-enable
-// scheduler.registerScraper({
-//   name: "member-banks",
-//   script: "member-banks.js",
-//   schedule: "*/15 * * * *", // Every 15 minutes
-//   priority: 0, // NORMAL priority
-//   description: "Every 15 minutes",
-// });
+scheduler.registerScraper({
+  name: "member-banks",
+  script: "member-banks.js",
+  schedule: "*/15 * * * *", // Every 15 minutes
+  priority: 0, // NORMAL priority
+  description: "Every 15 minutes",
+});
 
 // scheduler.registerScraper({
 //   name: "online-member",
