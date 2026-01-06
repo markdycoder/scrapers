@@ -1,5 +1,7 @@
 import BaseScraper from "./base-scraper.js";
 import { format } from "date-fns";
+import { readFile, writeFile, unlink } from "fs/promises";
+import { existsSync } from "fs";
 
 /**
  * Member Inquiry Scraper
@@ -10,10 +12,15 @@ import { format } from "date-fns";
  * - Batch database inserts (100 records per transaction)
  * - Duplicate detection (stops when existing records found)
  * - Dynamic date range (current day)
+ * - Checkpoint/resume system for crash recovery
+ * - Stream processing (page-by-page saves)
+ * - Async B2 uploads (non-blocking)
  */
 class MemberInquiryScraper extends BaseScraper {
   constructor(config, logger) {
     super(config, logger);
+    this.checkpointFile = "member-inquiry-checkpoint.json";
+    this.b2UploadQueue = [];
   }
 
   /**
@@ -41,8 +48,69 @@ class MemberInquiryScraper extends BaseScraper {
   }
 
   /**
+   * Load checkpoint if exists
+   */
+  async loadCheckpoint() {
+    try {
+      if (existsSync(this.checkpointFile)) {
+        const data = await readFile(this.checkpointFile, "utf-8");
+        const checkpoint = JSON.parse(data);
+        const age = Date.now() - new Date(checkpoint.timestamp).getTime();
+
+        // Only use checkpoint if less than 1 hour old
+        if (age < 60 * 60 * 1000) {
+          await this.logger.log(
+            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
+          );
+          return checkpoint;
+        } else {
+          await this.logger.log(
+            "⏰ Checkpoint expired (>1 hour), starting fresh"
+          );
+          await this.clearCheckpoint();
+        }
+      }
+    } catch (error) {
+      await this.logger.warn(`Failed to load checkpoint: ${error.message}`);
+    }
+    return null;
+  }
+
+  /**
+   * Save checkpoint
+   */
+  async saveCheckpoint(pageNumber, start, totalSaved) {
+    try {
+      const checkpoint = {
+        page_number: pageNumber,
+        start: start,
+        records_saved: totalSaved,
+        timestamp: new Date().toISOString(),
+      };
+      await writeFile(this.checkpointFile, JSON.stringify(checkpoint, null, 2));
+    } catch (error) {
+      await this.logger.warn(`Failed to save checkpoint: ${error.message}`);
+    }
+  }
+
+  /**
+   * Clear checkpoint
+   */
+  async clearCheckpoint() {
+    try {
+      if (existsSync(this.checkpointFile)) {
+        await unlink(this.checkpointFile);
+        await this.logger.log("🗑️  Checkpoint cleared");
+      }
+    } catch (error) {
+      // Ignore errors
+    }
+  }
+
+  /**
    * Fetch member inquiry data from API with pagination
-   * Stops when existing records are found, collects all rows in memory
+   * Stream processing: saves each page immediately to database
+   * Checkpoint system allows resuming from crashes
    */
   async fetchData(token, options) {
     await this.logger.log("📊 Fetching member inquiry data...");
@@ -56,6 +124,9 @@ class MemberInquiryScraper extends BaseScraper {
     const { createdFrom, createdTo } = this.getDateRange();
     await this.logger.log(`📅 Date range: ${createdFrom} to ${createdTo}`);
 
+    // Load checkpoint if exists
+    const checkpoint = await this.loadCheckpoint();
+
     // Get last 2 saved records from database to detect duplicates
     const lastSavedRecords = await this.getLastSavedRecords(2, createdFrom);
     await this.logger.log(
@@ -67,9 +138,9 @@ class MemberInquiryScraper extends BaseScraper {
       );
     }
 
-    let allRows = [];
-    let start = 0;
-    let pageNumber = 1;
+    let start = checkpoint ? checkpoint.start : 0;
+    let pageNumber = checkpoint ? checkpoint.page_number : 1;
+    let totalSaved = checkpoint ? checkpoint.records_saved : 0;
     let totalRecords = 0;
     let foundExisting = false;
     let currentToken = token;
@@ -220,7 +291,7 @@ class MemberInquiryScraper extends BaseScraper {
         `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`
       );
 
-      // Check if current page has any existing records and collect only new ones
+      // Check if current page has any existing records
       if (lastSavedRecords.length > 0 && pageData.rows.length > 0) {
         // Create keys with normalized timestamps (account_id-timestamp)
         const existingKeys = lastSavedRecords.map((r) => {
@@ -228,36 +299,69 @@ class MemberInquiryScraper extends BaseScraper {
           return `${r.account_id}-${timestamp}`;
         });
 
-        // Collect rows until we hit an existing record
+        // Check if any records on this page already exist
+        const newRows = [];
         for (const row of pageData.rows) {
           const timestamp = new Date(row.register).getTime();
           const key = `${row.account_id}-${timestamp}`;
 
           if (existingKeys.includes(key)) {
             await this.logger.log(
-              `🎯 Found existing record (Account ID: ${row.account_id}) on page ${pageNumber}, stopping pagination`
+              `🎯 Found existing record (Account ID: ${row.account_id}) on page ${pageNumber}`
             );
             foundExisting = true;
             break;
           }
+          newRows.push(row);
+        }
 
-          // This is a new record, add it
-          allRows.push(row);
+        // Save only new rows from this page immediately
+        if (newRows.length > 0) {
+          const processedRows = this.processPageRows(
+            newRows,
+            createdFrom,
+            createdTo
+          );
+          const saved = await this.savePageToDatabaseBatch(processedRows);
+          totalSaved += saved;
+          await this.logger.log(
+            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
+          );
+
+          // Save checkpoint after each successful page
+          await this.saveCheckpoint(pageNumber + 1, start + limit, totalSaved);
         }
 
         if (foundExisting) {
           break;
         }
       } else {
-        // No existing records to compare, collect all rows from this page
+        // No existing records to compare, save all rows from this page
         if (pageData.rows.length > 0) {
-          allRows.push(...pageData.rows);
+          const processedRows = this.processPageRows(
+            pageData.rows,
+            createdFrom,
+            createdTo
+          );
+          const saved = await this.savePageToDatabaseBatch(processedRows);
+          totalSaved += saved;
+          await this.logger.log(
+            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
+          );
+
+          // Save checkpoint after each successful page
+          await this.saveCheckpoint(pageNumber + 1, start + limit, totalSaved);
         }
       }
 
       // Check if we've reached the end
-      if (pageData.rows.length < limit) {
+      if (pageData.rows.length < limit || totalSaved >= totalRecords) {
         await this.logger.log("📍 Reached end of data");
+        break;
+      }
+
+      // Stop if existing records found
+      if (foundExisting) {
         break;
       }
 
@@ -269,18 +373,29 @@ class MemberInquiryScraper extends BaseScraper {
       await this.page.waitForTimeout(throttleMs);
     }
 
+    // Clear checkpoint on successful completion
+    await this.clearCheckpoint();
+
     await this.logger.log(
-      `✅ Pagination complete: ${allRows.length} records fetched from ${pageNumber} page(s)`
+      `✅ Pagination complete: ${totalSaved} records saved across ${pageNumber} page(s)`
     );
 
-    // Return all collected rows
+    // Wait for any pending B2 uploads to complete
+    if (this.b2UploadQueue.length > 0) {
+      await this.logger.log(
+        `⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`
+      );
+      await Promise.all(this.b2UploadQueue);
+      await this.logger.log("✅ All B2 uploads completed");
+    }
+
+    // Return summary (no rows in memory, already saved to DB)
     return {
-      rows: allRows,
       total: totalRecords,
       pages_fetched: pageNumber,
+      records_saved: totalSaved,
       created_from: createdFrom,
       created_to: createdTo,
-      lastSavedRecords: lastSavedRecords,
     };
   }
 
@@ -854,16 +969,19 @@ class MemberInquiryScraper extends BaseScraper {
   }
 
   /**
-   * Save only new records to database
+   * Save summary to database (already saved page-by-page in fetchData)
    */
   async saveToDatabase(processedData, options) {
-    if (!processedData.rows || processedData.rows.length === 0) {
+    // Records already saved during pagination (stream processing)
+    // This method kept for BaseScraper compatibility
+    const recordsSaved = processedData.records_saved || 0;
+    if (recordsSaved > 0) {
+      await this.logger.log(
+        `💾 Database: ${recordsSaved} records saved (stream processing)`
+      );
+    } else {
       await this.logger.log("💾 No new records to save to database");
-      return;
     }
-
-    const saved = await this.savePageToDatabaseBatch(processedData.rows);
-    await this.logger.log(`💾 Database: ${saved} new records saved`);
   }
 }
 
