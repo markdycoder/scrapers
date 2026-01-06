@@ -367,6 +367,14 @@ scheduler.registerScraper({
 });
 
 scheduler.registerScraper({
+  name: "daily-winloss",
+  script: "daily-winloss.js",
+  schedule: "* * * * *", // Every minute
+  priority: 1, // HIGH priority
+  description: "Every minute",
+});
+
+scheduler.registerScraper({
   name: "agent-winloss",
   script: "agent-winloss.js",
   schedule: "*/5 * * * *", // Every 5 minutes

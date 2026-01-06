@@ -8,6 +8,7 @@ import SummaryScraper from "./src/scrapers/summary-scraper.js";
 import MemberBanksScraper from "./src/scrapers/member-banks-scraper.js";
 import MemberInquiryScraper from "./src/scrapers/member-inquiry-scraper.js";
 import OnlineMemberScraper from "./src/scrapers/online-member-scraper.js";
+import DailyWinlossScraper from "./src/scrapers/daily-winloss-scraper.js";
 
 /**
  * Parallel Scraper Scheduler
@@ -315,6 +316,14 @@ const scheduler = new ParallelScheduler();
 scheduler.registerScraper({
   name: "summary",
   scraperClass: SummaryScraper,
+  schedule: "* * * * *", // Every minute
+  priority: 1,
+  description: "Every minute (HIGH priority)",
+});
+
+scheduler.registerScraper({
+  name: "daily-winloss",
+  scraperClass: DailyWinlossScraper,
   schedule: "* * * * *", // Every minute
   priority: 1,
   description: "Every minute (HIGH priority)",
