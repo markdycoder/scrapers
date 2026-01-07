@@ -33,6 +33,8 @@ class ParallelScheduler {
     this.isExecuting = false; // Prevent concurrent executions
     this.pendingScrapers = new Set(); // Track which scrapers need to run
     this.executionTimer = null; // Debounce timer for batch execution
+    this.executionCount = 0; // Track total executions for browser recycling
+    this.browserRecycleInterval = 360; // Recycle browser every 6 hours (360 minutes)
   }
 
   /**
@@ -187,8 +189,38 @@ class ParallelScheduler {
 
     try {
       const executionId = format(new Date(), "HH:mm:ss");
+
+      // Browser recycling: Close and restart browser every 6 hours
+      if (
+        this.executionCount > 0 &&
+        this.executionCount % this.browserRecycleInterval === 0
+      ) {
+        await this.logger.log(
+          `♻️  Browser recycling triggered (${
+            this.executionCount
+          } executions = ${this.executionCount / 60} hours)`
+        );
+
+        if (this.persistentBrowser) {
+          try {
+            await this.persistentBrowser.close();
+            await this.logger.log("✅ Old browser closed successfully");
+          } catch (error) {
+            await this.logger.warn(
+              `Failed to close old browser: ${error.message}`
+            );
+          }
+        }
+
+        this.persistentBrowser = null;
+        this.persistentContext = null;
+        await this.logger.log("🔄 Browser will be recreated on next execution");
+      }
+
       await this.logger.separator(
-        `🚀 Executing Parallel Batch [${executionId}]`
+        `🚀 Executing Parallel Batch [${executionId}] (execution #${
+          this.executionCount + 1
+        })`
       );
 
       // Prepare scraper configurations
@@ -229,6 +261,9 @@ class ParallelScheduler {
       // Update persistent browser and context for next run
       this.persistentBrowser = results.browser;
       this.persistentContext = results.context;
+
+      // Increment execution counter
+      this.executionCount++;
 
       // Log overall success/failure
       const allSuccess = Object.values(results.scrapers).every(
@@ -356,9 +391,9 @@ scheduler.registerScraper({
 scheduler.registerScraper({
   name: "online-member",
   scraperClass: OnlineMemberScraper,
-  schedule: "*/15 * * * *", // Every 15 minutes
-  priority: 0,
-  description: "Every 15 minutes",
+  schedule: "* * * * *", // Every minute
+  priority: 1,
+  description: "Every minute (HIGH priority)",
 });
 
 // Start the scheduler

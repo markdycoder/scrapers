@@ -156,10 +156,9 @@ class OnlineMemberScraper extends BaseScraper {
       );
     }
 
-    let foundExisting = false;
     let currentToken = token;
 
-    while (!foundExisting) {
+    while (true) {
       let retryCount = 0;
       let pageData = null;
 
@@ -281,26 +280,7 @@ class OnlineMemberScraper extends BaseScraper {
         `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`
       );
 
-      // Check if current page has any existing records
-      if (lastSavedRecords.length > 0 && pageData.rows.length > 0) {
-        const existingKeys = lastSavedRecords.map(
-          (r) => `${r.member_id}-${r.loginat}`
-        );
-        const matchingRecords = pageData.rows.filter((row) => {
-          const memberId = this.extractMemberId(row.account);
-          const key = `${memberId}-${row.loginat}`;
-          return existingKeys.includes(key);
-        });
-
-        if (matchingRecords.length > 0) {
-          await this.logger.log(
-            `🎯 Found ${matchingRecords.length} existing records on page ${pageNumber}`
-          );
-          foundExisting = true;
-        }
-      }
-
-      // Process and save this page immediately to database (batch insert)
+      // Process and save this page immediately to database (batch insert with ON CONFLICT DO NOTHING)
       if (pageData.rows.length > 0) {
         const processedRows = this.processPageRows(
           pageData.rows,
@@ -326,11 +306,6 @@ class OnlineMemberScraper extends BaseScraper {
       // Check if we've reached the end
       if (pageData.rows.length < limit || totalSaved >= totalRecords) {
         await this.logger.log("📍 Reached end of data");
-        break;
-      }
-
-      // Stop if existing records found
-      if (foundExisting) {
         break;
       }
 
@@ -532,20 +507,7 @@ class OnlineMemberScraper extends BaseScraper {
           last_updated_at
         ) VALUES ${placeholders.join(", ")}
         ON CONFLICT (member_id, loginat, date_from) 
-        DO UPDATE SET
-          account = EXCLUDED.account,
-          username = EXCLUDED.username,
-          fullname = EXCLUDED.fullname,
-          location = EXCLUDED.location,
-          ip_address = EXCLUDED.ip_address,
-          city = EXCLUDED.city,
-          device = EXCLUDED.device,
-          count = EXCLUDED.count,
-          count_html = EXCLUDED.count_html,
-          date_to = EXCLUDED.date_to,
-          last_updated_at = CURRENT_TIMESTAMP,
-          raw_data = EXCLUDED.raw_data,
-          scraped_at = CURRENT_TIMESTAMP;
+        DO NOTHING;
       `;
 
       await this.databaseStorage.query(query, values);
@@ -589,20 +551,7 @@ class OnlineMemberScraper extends BaseScraper {
             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP
           )
           ON CONFLICT (member_id, loginat, date_from) 
-          DO UPDATE SET
-            account = EXCLUDED.account,
-            username = EXCLUDED.username,
-            fullname = EXCLUDED.fullname,
-            location = EXCLUDED.location,
-            ip_address = EXCLUDED.ip_address,
-            city = EXCLUDED.city,
-            device = EXCLUDED.device,
-            count = EXCLUDED.count,
-            count_html = EXCLUDED.count_html,
-            date_to = EXCLUDED.date_to,
-            last_updated_at = CURRENT_TIMESTAMP,
-            raw_data = EXCLUDED.raw_data,
-            scraped_at = CURRENT_TIMESTAMP;
+          DO NOTHING;
         `;
 
         const values = [
