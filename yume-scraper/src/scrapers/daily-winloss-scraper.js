@@ -88,16 +88,68 @@ class DailyWinlossScraper extends BaseScraper {
         { url: apiUrl, data: payload }
       );
 
-      // Handle 419 - Token expired
-      if (response.status === 419) {
+      // Handle 401 - Authentication failed (session expired)
+      if (response.status === 401) {
         await this.logger.warn(
-          "⚠️  CSRF token expired (419), re-authenticating..."
+          "⚠️  Authentication failed (401), session expired - re-authenticating..."
         );
 
         // Invalidate cached token to force fresh extraction
         this.csrfExtractor.invalidateToken(this.getCsrfPath());
 
+        // Re-authenticate (this will refresh session cookies)
         await this.coordinatedLogin();
+        const newToken = await this.csrfExtractor.extractToken(
+          this.page,
+          this.getCsrfPath()
+        );
+
+        // Retry with new token and session
+        payload._token = newToken;
+
+        const retryResponse = await this.page.evaluate(
+          async ({ url, data }) => {
+            const formData = new URLSearchParams();
+            for (const [key, value] of Object.entries(data)) {
+              formData.append(key, value);
+            }
+
+            const res = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type":
+                  "application/x-www-form-urlencoded; charset=UTF-8",
+                "X-Requested-With": "XMLHttpRequest",
+              },
+              body: formData.toString(),
+            });
+
+            return {
+              status: res.status,
+              data: res.ok ? await res.json() : null,
+            };
+          },
+          { url: apiUrl, data: payload }
+        );
+
+        if (retryResponse.status !== 200) {
+          throw new Error(
+            `API request failed with status ${retryResponse.status} after re-authentication`
+          );
+        }
+
+        response.data = retryResponse.data;
+      }
+      // Handle 419 - Token expired
+      else if (response.status === 419) {
+        await this.logger.warn(
+          "⚠️  CSRF token expired (419), refreshing token..."
+        );
+
+        // Invalidate cached token to force fresh extraction
+        this.csrfExtractor.invalidateToken(this.getCsrfPath());
+
+        // For 419, we only need to refresh the token, not re-login
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
           this.getCsrfPath()
@@ -133,7 +185,7 @@ class DailyWinlossScraper extends BaseScraper {
 
         if (retryResponse.status !== 200) {
           throw new Error(
-            `API request failed with status ${retryResponse.status}`
+            `API request failed with status ${retryResponse.status} after token refresh`
           );
         }
 
