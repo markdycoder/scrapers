@@ -397,15 +397,15 @@ scheduler.registerScraper({
   description: "Every 3 minutes (HIGH priority)",
 });
 
-// Betlist scraper - High volume (300K+ records/day)
-// Runs every hour with smart gap detection and backfill
-scheduler.registerScraper({
-  name: "betlist",
-  scraperClass: BetlistScraper,
-  schedule: "0 * * * *", // Every hour (top of the hour)
-  priority: 1,
-  description: "Every hour (HIGH priority, with 10-min overlap)",
-});
+// Betlist scraper - DISABLED for manual historical backfill
+// TODO: Re-enable after backfilling historical data
+// scheduler.registerScraper({
+//   name: "betlist",
+//   scraperClass: BetlistScraper,
+//   schedule: "0 * * * *", // Every hour (top of the hour)
+//   priority: 1,
+//   description: "Every hour (HIGH priority, with 10-min overlap)",
+// });
 
 // Start the scheduler
 await scheduler.start();
