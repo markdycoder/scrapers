@@ -9,6 +9,7 @@ import MemberBanksScraper from "./src/scrapers/member-banks-scraper.js";
 import MemberInquiryScraper from "./src/scrapers/member-inquiry-scraper.js";
 import OnlineMemberScraper from "./src/scrapers/online-member-scraper.js";
 import DailyWinlossScraper from "./src/scrapers/daily-winloss-scraper.js";
+import BetlistScraper from "./src/scrapers/betlist-scraper.js";
 
 /**
  * Parallel Scraper Scheduler
@@ -394,6 +395,16 @@ scheduler.registerScraper({
   schedule: "*/3 * * * *", // Every 3 minutes
   priority: 1,
   description: "Every 3 minutes (HIGH priority)",
+});
+
+// Betlist scraper - High volume (300K+ records/day)
+// Runs every hour with smart gap detection and backfill
+scheduler.registerScraper({
+  name: "betlist",
+  scraperClass: BetlistScraper,
+  schedule: "0 * * * *", // Every hour (top of the hour)
+  priority: 1,
+  description: "Every hour (HIGH priority, with 10-min overlap)",
 });
 
 // Start the scheduler
