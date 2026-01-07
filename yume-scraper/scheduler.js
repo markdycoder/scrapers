@@ -399,6 +399,16 @@ scheduler.registerScraper({
 //   description: "Every 15 minutes",
 // });
 
+// Betlist scraper - High volume (300K+ records/day)
+// Runs every hour with smart gap detection and backfill
+scheduler.registerScraper({
+  name: "betlist",
+  script: "betlist.js",
+  schedule: "0 * * * *", // Every hour (top of the hour)
+  priority: 1, // HIGH priority - critical financial data
+  description: "Every hour (with 10-min overlap)",
+});
+
 // scheduler.registerScraper({
 //   name: "member-inquiry",
 //   script: "member-inquiry.js",
