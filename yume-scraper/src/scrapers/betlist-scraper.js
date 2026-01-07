@@ -18,8 +18,19 @@ import { format } from "date-fns";
 class BetlistScraper extends BaseScraper {
   constructor(config, logger) {
     super(config, logger);
-    this.checkpointFile = "betlist-checkpoint.json";
+    this.checkpointFile = null; // Will be set based on date range
     this.b2UploadQueue = [];
+  }
+
+  /**
+   * Generate date-specific checkpoint filename
+   * This prevents checkpoint collision between different date ranges
+   */
+  getCheckpointFile(dateFrom, dateTo) {
+    // Extract date parts for filename (YYYY-MM-DD)
+    const fromDate = dateFrom.split(" ")[0].replace(/-/g, "");
+    const toDate = dateTo.split(" ")[0].replace(/-/g, "");
+    return `betlist-checkpoint-${fromDate}-${toDate}.json`;
   }
 
   /**
@@ -37,24 +48,38 @@ class BetlistScraper extends BaseScraper {
   }
 
   /**
-   * Load checkpoint if exists
+   * Load checkpoint if exists for this specific date range
    */
-  async loadCheckpoint() {
+  async loadCheckpoint(dateFrom, dateTo) {
     try {
-      if (existsSync(this.checkpointFile)) {
-        const data = await readFile(this.checkpointFile, "utf-8");
+      const checkpointFile = this.getCheckpointFile(dateFrom, dateTo);
+
+      if (existsSync(checkpointFile)) {
+        const data = await readFile(checkpointFile, "utf-8");
         const checkpoint = JSON.parse(data);
         const age = Date.now() - new Date(checkpoint.timestamp).getTime();
 
-        // Only use checkpoint if less than 2 hours old
-        if (age < 2 * 60 * 60 * 1000) {
+        // Verify checkpoint matches the date range
+        if (
+          checkpoint.date_from !== dateFrom ||
+          checkpoint.date_to !== dateTo
+        ) {
+          await this.logger.warn(
+            `⚠️  Checkpoint date mismatch. Expected ${dateFrom} to ${dateTo}, found ${checkpoint.date_from} to ${checkpoint.date_to}. Starting fresh.`
+          );
+          await this.clearCheckpoint(dateFrom, dateTo);
+          return null;
+        }
+
+        // Only use checkpoint if less than 24 hours old (allow longer for historical backfill)
+        if (age < 24 * 60 * 60 * 1000) {
           await this.logger.log(
-            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
+            `📍 Found checkpoint for ${dateFrom}: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
           );
           return checkpoint;
         } else {
-          await this.logger.log("⏰ Checkpoint expired (>2h), starting fresh");
-          await this.clearCheckpoint();
+          await this.logger.log("⏰ Checkpoint expired (>24h), starting fresh");
+          await this.clearCheckpoint(dateFrom, dateTo);
         }
       }
     } catch (error) {
@@ -64,10 +89,11 @@ class BetlistScraper extends BaseScraper {
   }
 
   /**
-   * Save checkpoint
+   * Save checkpoint with date-specific filename
    */
   async saveCheckpoint(pageNumber, start, totalSaved, dateFrom, dateTo) {
     try {
+      const checkpointFile = this.getCheckpointFile(dateFrom, dateTo);
       const checkpoint = {
         page_number: pageNumber,
         start: start,
@@ -76,20 +102,21 @@ class BetlistScraper extends BaseScraper {
         date_to: dateTo,
         timestamp: new Date().toISOString(),
       };
-      await writeFile(this.checkpointFile, JSON.stringify(checkpoint, null, 2));
+      await writeFile(checkpointFile, JSON.stringify(checkpoint, null, 2));
     } catch (error) {
       await this.logger.warn(`Failed to save checkpoint: ${error.message}`);
     }
   }
 
   /**
-   * Clear checkpoint
+   * Clear checkpoint for specific date range
    */
-  async clearCheckpoint() {
+  async clearCheckpoint(dateFrom, dateTo) {
     try {
-      if (existsSync(this.checkpointFile)) {
-        await unlink(this.checkpointFile);
-        await this.logger.log("🗑️  Checkpoint cleared");
+      const checkpointFile = this.getCheckpointFile(dateFrom, dateTo);
+      if (existsSync(checkpointFile)) {
+        await unlink(checkpointFile);
+        await this.logger.log(`🗑️  Checkpoint cleared for ${dateFrom}`);
       }
     } catch (error) {
       // Ignore errors
@@ -215,8 +242,8 @@ class BetlistScraper extends BaseScraper {
       await this.logger.warn(`🔄 Running in BACKFILL mode to catch up`);
     }
 
-    // Try to load checkpoint
-    const checkpoint = await this.loadCheckpoint();
+    // Try to load checkpoint for this specific date range
+    const checkpoint = await this.loadCheckpoint(dateFrom, dateTo);
 
     let start = checkpoint ? checkpoint.start : 0;
     let pageNumber = checkpoint ? checkpoint.page_number : 1;
@@ -414,7 +441,7 @@ class BetlistScraper extends BaseScraper {
     }
 
     // Clear checkpoint on successful completion
-    await this.clearCheckpoint();
+    await this.clearCheckpoint(dateFrom, dateTo);
 
     const elapsed = (Date.now() - startTime) / 1000;
     const rate = totalSaved / elapsed;
@@ -607,6 +634,18 @@ class BetlistScraper extends BaseScraper {
   async processData(rawData, options) {
     await this.logger.log("✅ Processing complete (data saved to database)");
     return rawData; // Already processed and saved during fetch
+  }
+
+  /**
+   * Save outputs - DISABLED for betlist (no CSV/JSON/HTML generation)
+   * Betlist only saves to database, no file generation or B2 uploads
+   */
+  async saveOutputs(processedData, options) {
+    await this.logger.log(
+      "📁 File generation disabled - data saved to database only"
+    );
+    // Skip file generation and B2 uploads for betlist
+    return;
   }
 
   /**
