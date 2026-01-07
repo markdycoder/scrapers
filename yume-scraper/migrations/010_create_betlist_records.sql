@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS betlist_records (
     detail_url VARCHAR(500),
     
     -- Bet Details
-    result VARCHAR(50),
+    result VARCHAR(255),
     stake NUMERIC(15, 5) DEFAULT 0.00000,
     winloss NUMERIC(15, 5) DEFAULT 0.00000,
     valid_amount NUMERIC(15, 5) DEFAULT 0.00000,

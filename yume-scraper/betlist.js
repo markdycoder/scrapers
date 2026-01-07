@@ -1,5 +1,5 @@
 import BetlistScraper from "./src/scrapers/betlist-scraper.js";
-import Config from "./src/core/config.js";
+import Config from "./src/config/config.js";
 import Logger from "./src/core/logger.js";
 import { format } from "date-fns";
 
@@ -19,7 +19,7 @@ import { format } from "date-fns";
 
 async function main() {
   const config = new Config();
-  const logger = new Logger(config, "betlist");
+  const logger = new Logger("betlist-scraper.log");
 
   try {
     await logger.separator("Betlist Scraper");
@@ -55,9 +55,4 @@ async function main() {
   }
 }
 
-// Run if called directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main();
-}
-
-export default main;
+main();
