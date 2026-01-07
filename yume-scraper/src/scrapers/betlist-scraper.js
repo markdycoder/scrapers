@@ -228,8 +228,8 @@ class BetlistScraper extends BaseScraper {
     );
 
     const apiUrl = "https://yume.nigaxo.com/report/betlist/data";
-    const limit = 200; // Match API default
-    const throttleMs = 50; // 50ms delay between requests (20 pages/sec max)
+    const limit = options.limit || 300; // Default: 300 (can override via --limit)
+    const throttleMs = options.throttle || 50; // Default: 50ms (can override via --throttle)
     const maxRetries = 3;
 
     // Get smart time window with gap detection

@@ -25,13 +25,15 @@ async function main() {
     await logger.separator("Betlist Scraper");
     await logger.log("🎰 Starting betlist scraper...");
 
-    // Parse command line arguments for manual date range
+    // Parse command line arguments for manual date range and options
     const args = process.argv.slice(2);
     const options = {};
 
-    if (args.length >= 2) {
-      options.dateFrom = args[0];
-      options.dateTo = args[1];
+    // Parse positional arguments (dates)
+    const positionalArgs = args.filter((arg) => !arg.startsWith("--"));
+    if (positionalArgs.length >= 2) {
+      options.dateFrom = positionalArgs[0];
+      options.dateTo = positionalArgs[1];
       await logger.log(
         `📅 Manual mode: ${options.dateFrom} to ${options.dateTo}`
       );
@@ -40,6 +42,17 @@ async function main() {
         "🤖 Auto mode: Will use smart time window with gap detection"
       );
     }
+
+    // Parse optional flags (--limit, --throttle, etc.)
+    args.forEach((arg) => {
+      if (arg.startsWith("--limit=")) {
+        options.limit = parseInt(arg.split("=")[1]);
+        logger.log(`📊 Custom limit: ${options.limit} records per page`);
+      } else if (arg.startsWith("--throttle=")) {
+        options.throttle = parseInt(arg.split("=")[1]);
+        logger.log(`⏱️  Custom throttle: ${options.throttle}ms between pages`);
+      }
+    });
 
     // Create and run scraper
     const scraper = new BetlistScraper(config, logger);
