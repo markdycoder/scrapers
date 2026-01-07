@@ -391,9 +391,9 @@ scheduler.registerScraper({
 scheduler.registerScraper({
   name: "online-member",
   scraperClass: OnlineMemberScraper,
-  schedule: "* * * * *", // Every minute
+  schedule: "*/3 * * * *", // Every 3 minutes
   priority: 1,
-  description: "Every minute (HIGH priority)",
+  description: "Every 3 minutes (HIGH priority)",
 });
 
 // Start the scheduler
