@@ -394,6 +394,11 @@ CREATE INDEX IF NOT EXISTS idx_online_members_device ON online_members(device);
 CREATE INDEX IF NOT EXISTS idx_online_members_scraped_at ON online_members(scraped_at DESC);
 CREATE INDEX IF NOT EXISTS idx_online_members_raw_data ON online_members USING GIN (raw_data);
 
+-- Performance indexes for duplicate detection and minute-by-minute scraping
+CREATE INDEX IF NOT EXISTS idx_online_members_date_loginat ON online_members(date_from, loginat DESC);
+CREATE INDEX IF NOT EXISTS idx_online_members_lookup ON online_members(member_id, loginat, date_from);
+CREATE INDEX IF NOT EXISTS idx_online_members_member_activity ON online_members(member_id, date_from DESC);
+
 -- Create trigger to auto-update last_updated_at
 DROP TRIGGER IF EXISTS update_online_members_updated_at ON online_members;
 CREATE TRIGGER update_online_members_updated_at 
