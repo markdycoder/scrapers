@@ -94,7 +94,7 @@ async function runMigration() {
 
     // Check for existing data statistics
     console.log("\n📊 Current database statistics:");
-    
+
     if (hasBetId) {
       // bet_id column exists, can query statistics with it
       const stats = await client.query(`
@@ -125,7 +125,7 @@ async function runMigration() {
         FROM betlist_records
         WHERE bet_datetime >= CURRENT_DATE - INTERVAL '7 days'
       `);
-      
+
       const data = stats.rows[0];
       console.log(
         `   Total records (last 7 days): ${parseInt(
