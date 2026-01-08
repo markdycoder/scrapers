@@ -94,28 +94,45 @@ async function runMigration() {
 
     // Check for existing data statistics
     console.log("\n📊 Current database statistics:");
-    const stats = await client.query(`
-      SELECT 
-        COUNT(*) as total_records,
-        COUNT(DISTINCT bet_id) as unique_bet_ids,
-        COUNT(*) - COUNT(DISTINCT bet_id) as duplicates
-      FROM betlist_records
-      WHERE bet_datetime >= CURRENT_DATE - INTERVAL '7 days'
-    `);
-
-    const data = stats.rows[0];
-    console.log(
-      `   Total records (last 7 days): ${parseInt(
-        data.total_records
-      ).toLocaleString()}`
-    );
+    
     if (hasBetId) {
+      // bet_id column exists, can query statistics with it
+      const stats = await client.query(`
+        SELECT 
+          COUNT(*) as total_records,
+          COUNT(DISTINCT bet_id) as unique_bet_ids,
+          COUNT(*) - COUNT(DISTINCT bet_id) as duplicates
+        FROM betlist_records
+        WHERE bet_datetime >= CURRENT_DATE - INTERVAL '7 days'
+      `);
+
+      const data = stats.rows[0];
+      console.log(
+        `   Total records (last 7 days): ${parseInt(
+          data.total_records
+        ).toLocaleString()}`
+      );
       console.log(
         `   Unique bet_ids: ${parseInt(data.unique_bet_ids).toLocaleString()}`
       );
       console.log(
         `   Duplicates: ${parseInt(data.duplicates).toLocaleString()}`
       );
+    } else {
+      // bet_id doesn't exist yet, just show total count
+      const stats = await client.query(`
+        SELECT COUNT(*) as total_records
+        FROM betlist_records
+        WHERE bet_datetime >= CURRENT_DATE - INTERVAL '7 days'
+      `);
+      
+      const data = stats.rows[0];
+      console.log(
+        `   Total records (last 7 days): ${parseInt(
+          data.total_records
+        ).toLocaleString()}`
+      );
+      console.log("   (bet_id statistics will be available after migration)");
     }
 
     // Read and execute migration
