@@ -484,10 +484,15 @@ class BetlistScraper extends BaseScraper {
   processPageRows(rows, dateFrom, dateTo) {
     return rows.map((row) => {
       const username = this.extractUsername(row.member);
-      const { gameName, detailUrl } = this.parseDetail(row.detail);
+      const { betId, gameName, detailUrl } = this.parseDetail(row.detail);
       const result = this.cleanResult(row.result);
 
+      // If no betId extracted, create one from refno + datetime (fallback for games without provider prefix)
+      const finalBetId =
+        betId || `${row.refno}_${row.datetime.replace(/[: -]/g, "")}`;
+
       return {
+        bet_id: finalBetId,
         refno: row.refno,
         bet_datetime: row.datetime,
         username: username,
@@ -520,23 +525,55 @@ class BetlistScraper extends BaseScraper {
   }
 
   /**
-   * Parse detail string to extract game name and detail URL
-   * Pattern: "Golden Empire<br><a href=\"https://...\" target=\"popup\">Open Detail</a>"
+   * Parse detail string to extract bet_id, game name and detail URL
+   * Patterns:
+   *   - "FC / 693c474e78eb10279ba717f8<br />LIGHTNING BOMB<br><a href=..."
+   *   - "PP / 46283634933253<br />Fortune Ace Super Scatter<br><a href=..."
+   *   - "Super Ace<br><a href=..." (no bet_id prefix)
    */
   parseDetail(detailString) {
     if (!detailString) {
-      return { gameName: "", detailUrl: "" };
+      return { betId: "", gameName: "", detailUrl: "" };
     }
 
-    // Extract game name (text before <br> or <a>)
-    const gameMatch = detailString.match(/^([^<]+)/);
-    const gameName = gameMatch ? gameMatch[1].trim() : "";
-
     // Extract detail URL
-    const urlMatch = detailString.match(/href="([^"]+)"/);
+    const urlMatch = detailString.match(/href=\"([^\"]+)\"/);
     const detailUrl = urlMatch ? urlMatch[1] : "";
 
-    return { gameName, detailUrl };
+    // Split by <br> tags to get lines
+    const lines = detailString.split(/<br\s*\/?>/i).map((line) => line.trim());
+
+    let betId = "";
+    let gameName = "";
+
+    if (lines.length >= 2) {
+      // First line: "FC / 693c474e78eb10279ba717f8" or just "Super Ace"
+      const firstLine = lines[0];
+
+      // Check if it has provider prefix pattern (e.g., "FC / 693c474e78eb10279ba717f8")
+      const providerMatch = firstLine.match(/^[A-Z]+\s*\/\s*([a-f0-9]+)$/i);
+
+      if (providerMatch) {
+        // Has provider prefix - extract bet_id
+        betId = providerMatch[1].trim();
+        // Second line is the game name
+        gameName = lines[1].replace(/<[^>]+>/g, "").trim();
+        // Format: {bet_id} - {game_name}
+        gameName = `${betId} - ${gameName}`;
+      } else {
+        // No provider prefix - first line is the game name
+        gameName = firstLine.replace(/<[^>]+>/g, "").trim();
+        // Use refno or generate a hash as fallback bet_id (will be set in processPageRows)
+        betId = ""; // Will be populated from refno + datetime
+      }
+    } else {
+      // Fallback: extract any text before <a> tag
+      const textMatch = detailString.match(/^([^<]+)/);
+      gameName = textMatch ? textMatch[1].trim() : "";
+      betId = "";
+    }
+
+    return { betId, gameName, detailUrl };
   }
 
   /**
@@ -576,10 +613,11 @@ class BetlistScraper extends BaseScraper {
 
         batch.forEach((row) => {
           placeholders.push(
-            `($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`
+            `($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`
           );
 
           values.push(
+            row.bet_id,
             row.refno,
             row.bet_datetime,
             row.username,
@@ -602,16 +640,15 @@ class BetlistScraper extends BaseScraper {
 
         const query = `
           INSERT INTO betlist_records (
-            refno, bet_datetime, username, vendor, provider, product,
+            bet_id, refno, bet_datetime, username, vendor, provider, product,
             game_name, detail_url, result, stake, winloss, valid_amount,
             pshare, pwin, date_from, date_to
-          ) VALUES ${placeholders.join(", ")}
-          ON CONFLICT (refno, bet_datetime) 
-          DO NOTHING;
+          ) VALUES ${placeholders.join(", ")};
         `;
 
         const result = await this.databaseStorage.query(query, values);
-        totalInserted += result.rowCount || 0;
+        const insertedCount = result.rowCount || 0;
+        totalInserted += insertedCount;
       }
 
       const duplicates = processedRows.length - totalInserted;
