@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GRS Member Report Dashboard</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: #0f1117;
+        color: #e2e8f0;
+        min-height: 100vh;
+        padding: 24px;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 28px;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      header h1 {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.3px;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      select,
+      button {
+        background: #1e2330;
+        color: #e2e8f0;
+        border: 1px solid #2d3448;
+        border-radius: 6px;
+        padding: 7px 14px;
+        font-size: 0.875rem;
+        cursor: pointer;
+        outline: none;
+      }
+
+      select:hover,
+      button:hover {
+        border-color: #4f6bff;
+      }
+
+      button.refresh {
+        background: #4f6bff;
+        border-color: #4f6bff;
+        font-weight: 600;
+        color: #fff;
+      }
+
+      button.refresh:hover {
+        background: #3b57e8;
+      }
+
+      .snapshot-bar {
+        background: #1a1f2e;
+        border: 1px solid #2d3448;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 0.8rem;
+        color: #94a3b8;
+        margin-bottom: 28px;
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+
+      .snapshot-bar span {
+        color: #cbd5e1;
+        font-weight: 500;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+        gap: 24px;
+      }
+
+      .card {
+        background: #1a1f2e;
+        border: 1px solid #2d3448;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+
+      .card-header {
+        padding: 14px 18px;
+        border-bottom: 1px solid #2d3448;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .badge {
+        background: #4f6bff22;
+        color: #818cf8;
+        font-size: 0.72rem;
+        font-weight: 700;
+        border-radius: 4px;
+        padding: 2px 7px;
+        border: 1px solid #4f6bff44;
+      }
+
+      .card-title {
+        font-size: 0.925rem;
+        font-weight: 600;
+        color: #f1f5f9;
+        flex: 1;
+      }
+
+      .card-subtitle {
+        font-size: 0.75rem;
+        color: #64748b;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.82rem;
+      }
+
+      thead th {
+        background: #151924;
+        color: #64748b;
+        font-weight: 600;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 9px 14px;
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      thead th:first-child {
+        text-align: left;
+      }
+
+      tbody tr {
+        border-bottom: 1px solid #1e2432;
+        transition: background 0.12s;
+      }
+      tbody tr:last-child {
+        border-bottom: none;
+      }
+      tbody tr:hover {
+        background: #1e2640;
+      }
+
+      td {
+        padding: 9px 14px;
+        text-align: right;
+        white-space: nowrap;
+        color: #cbd5e1;
+      }
+
+      td:first-child {
+        text-align: left;
+      }
+
+      .rank {
+        color: #475569;
+        font-size: 0.75rem;
+        margin-right: 6px;
+      }
+
+      .username {
+        font-weight: 600;
+        color: #e2e8f0;
+      }
+
+      .vip {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        margin-left: 4px;
+      }
+
+      .pos {
+        color: #34d399;
+        font-weight: 600;
+      }
+      .neg {
+        color: #f87171;
+        font-weight: 600;
+      }
+      .neutral {
+        color: #94a3b8;
+      }
+
+      .ratio-high {
+        color: #fb923c;
+        font-weight: 700;
+      }
+      .ratio-med {
+        color: #facc15;
+        font-weight: 600;
+      }
+      .ratio-low {
+        color: #94a3b8;
+      }
+
+      .loading,
+      .empty,
+      .error {
+        padding: 36px;
+        text-align: center;
+        color: #475569;
+        font-size: 0.875rem;
+      }
+
+      .error {
+        color: #f87171;
+      }
+
+      .spinner {
+        display: inline-block;
+        width: 18px;
+        height: 18px;
+        border: 2px solid #2d3448;
+        border-top-color: #4f6bff;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        vertical-align: middle;
+        margin-right: 8px;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Table 4 highlight */
+      .card.highlight tbody tr:first-child td {
+        background: #1b2a1b;
+      }
+      .card.highlight tbody tr:nth-child(2) td {
+        background: #1e261e;
+      }
+      .card.highlight tbody tr:nth-child(3) td {
+        background: #20231f;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>GRS Member Report Dashboard</h1>
+      <div class="controls">
+        <label for="site-select" style="font-size: 0.85rem; color: #64748b"
+          >Site:</label
+        >
+        <select id="site-select">
+          <option value="grs">GRS</option>
+          <option value="yume">YUME</option>
+          <option value="psm">PSM</option>
+        </select>
+        <button class="refresh" onclick="loadAll()">&#8635; Refresh</button>
+      </div>
+    </header>
+
+    <div class="snapshot-bar" id="snapshot-bar">
+      <span
+        ><div class="spinner"></div>
+        Loading snapshot info...</span
+      >
+    </div>
+
+    <div class="grid">
+      <!-- Table 1 -->
+      <div class="card" id="card-1">
+        <div class="card-header">
+          <span class="badge">TABLE 1</span>
+          <span class="card-title">Top WD/DP Ratio — Active Players</span>
+          <span class="card-subtitle">Highest withdrawal vs deposit ratio</span>
+        </div>
+        <div class="table-wrap" id="table-1">
+          <div class="loading"><span class="spinner"></span>Loading…</div>
+        </div>
+      </div>
+
+      <!-- Table 2 -->
+      <div class="card" id="card-2">
+        <div class="card-header">
+          <span class="badge">TABLE 2</span>
+          <span class="card-title">Top Winners by WinLoss</span>
+          <span class="card-subtitle">Highest net win/loss</span>
+        </div>
+        <div class="table-wrap" id="table-2">
+          <div class="loading"><span class="spinner"></span>Loading…</div>
+        </div>
+      </div>
+
+      <!-- Table 3 -->
+      <div class="card" id="card-3">
+        <div class="card-header">
+          <span class="badge">TABLE 3</span>
+          <span class="card-title">Top Losers by WinLoss</span>
+          <span class="card-subtitle">Most negative net win/loss</span>
+        </div>
+        <div class="table-wrap" id="table-3">
+          <div class="loading"><span class="spinner"></span>Loading…</div>
+        </div>
+      </div>
+
+      <!-- Table 4 -->
+      <div class="card highlight" id="card-4">
+        <div class="card-header">
+          <span class="badge">TABLE 4</span>
+          <span class="card-title">Top 3 Positive WinLoss — Full Details</span>
+          <span class="card-subtitle">Winners only (winloss &gt; 0)</span>
+        </div>
+        <div class="table-wrap" id="table-4">
+          <div class="loading"><span class="spinner"></span>Loading…</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const BASE = "http://localhost:8000/api/grs/member-report";
+
+      const fmt = (n) =>
+        n == null
+          ? "—"
+          : Number(n).toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            });
+      const fmtI = (n) => (n == null ? "—" : Number(n).toLocaleString("en-US"));
+      const fmtR = (n) => (n == null ? "—" : Number(n).toFixed(4));
+
+      function winlossClass(v) {
+        if (v == null) return "neutral";
+        return Number(v) > 0 ? "pos" : Number(v) < 0 ? "neg" : "neutral";
+      }
+
+      function ratioClass(v) {
+        const r = Number(v);
+        if (r >= 2) return "ratio-high";
+        if (r >= 1) return "ratio-med";
+        return "ratio-low";
+      }
+
+      function site() {
+        return document.getElementById("site-select").value;
+      }
+
+      async function apiFetch(params) {
+        const url = `${BASE}/top?site=${site()}&${params}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      }
+
+      function renderError(id, msg) {
+        document.getElementById(id).innerHTML =
+          `<div class="error">⚠ ${msg}</div>`;
+      }
+
+      // ── Table 1: WD/DP ratio
+      async function loadTable1() {
+        try {
+          const data = await apiFetch(
+            "sort_by=wd_dp_ratio&order=desc&active_only=true&limit=20",
+          );
+          const rows = data.data;
+          if (!rows.length) {
+            document.getElementById("table-1").innerHTML =
+              '<div class="empty">No data</div>';
+            return;
+          }
+          document.getElementById("table-1").innerHTML = `
+        <table>
+          <thead><tr>
+            <th>#  Username</th>
+            <th>DP Count</th><th>DP Amount</th>
+            <th>WD Count</th><th>WD Amount</th>
+            <th>WD/DP Ratio</th>
+          </tr></thead>
+          <tbody>${rows
+            .map(
+              (r, i) => `
+            <tr>
+              <td><span class="rank">${i + 1}</span><span class="username">${r.username}</span><span class="vip">${r.vip_level ?? ""}</span></td>
+              <td>${fmtI(r.deposit_count)}</td>
+              <td>${fmt(r.deposit_amount)}</td>
+              <td>${fmtI(r.withdraw_count)}</td>
+              <td>${fmt(r.withdraw_amount)}</td>
+              <td class="${ratioClass(r.wd_dp_ratio)}">${fmtR(r.wd_dp_ratio)}x</td>
+            </tr>`,
+            )
+            .join("")}
+          </tbody>
+        </table>`;
+        } catch (e) {
+          renderError("table-1", e.message);
+        }
+      }
+
+      // ── Table 2: Top Winners
+      async function loadTable2() {
+        try {
+          const data = await apiFetch("sort_by=winloss&order=desc&limit=20");
+          const rows = data.data;
+          if (!rows.length) {
+            document.getElementById("table-2").innerHTML =
+              '<div class="empty">No data</div>';
+            return;
+          }
+          document.getElementById("table-2").innerHTML = `
+        <table>
+          <thead><tr>
+            <th>#  Username</th>
+            <th>WinLoss</th><th>Stake (VTO)</th>
+            <th>DP Amount</th><th>WD Amount</th>
+          </tr></thead>
+          <tbody>${rows
+            .map(
+              (r, i) => `
+            <tr>
+              <td><span class="rank">${i + 1}</span><span class="username">${r.username}</span><span class="vip">${r.vip_level ?? ""}</span></td>
+              <td class="${winlossClass(r.winloss)}">${fmt(r.winloss)}</td>
+              <td>${fmt(r.stake)}</td>
+              <td>${fmt(r.deposit_amount)}</td>
+              <td>${fmt(r.withdraw_amount)}</td>
+            </tr>`,
+            )
+            .join("")}
+          </tbody>
+        </table>`;
+        } catch (e) {
+          renderError("table-2", e.message);
+        }
+      }
+
+      // ── Table 3: Top Losers
+      async function loadTable3() {
+        try {
+          const data = await apiFetch("sort_by=winloss&order=asc&limit=20");
+          const rows = data.data;
+          if (!rows.length) {
+            document.getElementById("table-3").innerHTML =
+              '<div class="empty">No data</div>';
+            return;
+          }
+          document.getElementById("table-3").innerHTML = `
+        <table>
+          <thead><tr>
+            <th>#  Username</th>
+            <th>WinLoss</th><th>Stake (VTO)</th>
+            <th>DP Amount</th><th>WD Amount</th>
+          </tr></thead>
+          <tbody>${rows
+            .map(
+              (r, i) => `
+            <tr>
+              <td><span class="rank">${i + 1}</span><span class="username">${r.username}</span><span class="vip">${r.vip_level ?? ""}</span></td>
+              <td class="${winlossClass(r.winloss)}">${fmt(r.winloss)}</td>
+              <td>${fmt(r.stake)}</td>
+              <td>${fmt(r.deposit_amount)}</td>
+              <td>${fmt(r.withdraw_amount)}</td>
+            </tr>`,
+            )
+            .join("")}
+          </tbody>
+        </table>`;
+        } catch (e) {
+          renderError("table-3", e.message);
+        }
+      }
+
+      // ── Table 4: Top 3 Positive WinLoss
+      async function loadTable4() {
+        try {
+          const data = await apiFetch(
+            "sort_by=winloss&order=desc&min_winloss=0&limit=3",
+          );
+          const rows = data.data;
+          if (!rows.length) {
+            document.getElementById("table-4").innerHTML =
+              '<div class="empty">No positive winloss data</div>';
+            return;
+          }
+          document.getElementById("table-4").innerHTML = `
+        <table>
+          <thead><tr>
+            <th>#  Username</th>
+            <th>VIP</th>
+            <th>WinLoss</th>
+            <th>Stake (VTO)</th>
+            <th>DP Count</th><th>DP Amount</th>
+            <th>WD Count</th><th>WD Amount</th>
+            <th>WD/DP</th>
+            <th>Last Login</th>
+          </tr></thead>
+          <tbody>${rows
+            .map(
+              (r, i) => `
+            <tr>
+              <td><span class="rank">${i + 1}</span><span class="username">${r.username}</span></td>
+              <td class="neutral">${r.vip_level ?? "—"}</td>
+              <td class="pos">${fmt(r.winloss)}</td>
+              <td>${fmt(r.stake)}</td>
+              <td>${fmtI(r.deposit_count)}</td>
+              <td>${fmt(r.deposit_amount)}</td>
+              <td>${fmtI(r.withdraw_count)}</td>
+              <td>${fmt(r.withdraw_amount)}</td>
+              <td class="${ratioClass(r.wd_dp_ratio)}">${r.wd_dp_ratio != null ? fmtR(r.wd_dp_ratio) + "x" : "—"}</td>
+              <td class="neutral">${r.lastlogin ? new Date(r.lastlogin).toLocaleDateString() : "—"}</td>
+            </tr>`,
+            )
+            .join("")}
+          </tbody>
+        </table>`;
+        } catch (e) {
+          renderError("table-4", e.message);
+        }
+      }
+
+      // ── Snapshot bar
+      async function loadSnapshotBar() {
+        try {
+          const res = await fetch(`${BASE}/snapshots?site=${site()}`);
+          const snaps = await res.json();
+          if (!snaps.length) {
+            document.getElementById("snapshot-bar").innerHTML =
+              "<span>No snapshot available</span>";
+            return;
+          }
+          const s = snaps[0];
+          const date = new Date(s.scraped_at).toLocaleString();
+          document.getElementById("snapshot-bar").innerHTML = `
+        <div>Snapshot ID: <span>${s.id}</span></div>
+        <div>Status: <span style="color:${s.status === "complete" ? "#34d399" : "#f87171"}">${s.status}</span></div>
+        <div>Records: <span>${fmtI(s.record_count)}</span></div>
+        <div>Scraped At: <span>${date}</span></div>
+        <div>Age: <span>${s.age_minutes} min ago</span></div>`;
+        } catch (e) {
+          document.getElementById("snapshot-bar").innerHTML =
+            `<span style="color:#f87171">Could not load snapshot info — is the API running?</span>`;
+        }
+      }
+
+      function loadAll() {
+        loadSnapshotBar();
+        document.getElementById("table-1").innerHTML =
+          '<div class="loading"><span class="spinner"></span>Loading…</div>';
+        document.getElementById("table-2").innerHTML =
+          '<div class="loading"><span class="spinner"></span>Loading…</div>';
+        document.getElementById("table-3").innerHTML =
+          '<div class="loading"><span class="spinner"></span>Loading…</div>';
+        document.getElementById("table-4").innerHTML =
+          '<div class="loading"><span class="spinner"></span>Loading…</div>';
+        loadTable1();
+        loadTable2();
+        loadTable3();
+        loadTable4();
+      }
+
+      document
+        .getElementById("site-select")
+        .addEventListener("change", loadAll);
+
+      loadAll();
+    </script>
+  </body>
+</html>
