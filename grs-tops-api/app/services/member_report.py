@@ -78,6 +78,7 @@ async def get_top_members(
     report_date: date | None = None,
     active_only: bool = False,
     min_winloss: float | None = None,
+    max_winloss: float | None = None,
     withdraw_only: bool = False,
 ) -> dict:
     if sort_by not in ALLOWED_SORT:
@@ -106,6 +107,9 @@ async def get_top_members(
     if min_winloss is not None:
         params.append(float(min_winloss))
         filters.append(f"winloss >= ${len(params)}")
+    if max_winloss is not None:
+        params.append(float(max_winloss))
+        filters.append(f"winloss <= ${len(params)}")
 
     where_clause = " AND ".join(filters)
 
@@ -139,7 +143,7 @@ async def get_top_members(
 
     # Recount total when filters reduce the result set
     total = snapshot["record_count"]
-    if active_only or withdraw_only or min_winloss is not None or sort_by == "wd_dp_ratio":
+    if active_only or withdraw_only or min_winloss is not None or max_winloss is not None or sort_by == "wd_dp_ratio":
         count_params: list = [snapshot_id]
         count_filters = ["snapshot_id = $1"]
         if active_only:
@@ -151,6 +155,9 @@ async def get_top_members(
         if min_winloss is not None:
             count_params.append(float(min_winloss))
             count_filters.append(f"winloss >= ${len(count_params)}")
+        if max_winloss is not None:
+            count_params.append(float(max_winloss))
+            count_filters.append(f"winloss <= ${len(count_params)}")
         count_row = await conn.fetchrow(
             f"SELECT COUNT(*) AS cnt FROM member_report WHERE {' AND '.join(count_filters)}",
             *count_params,

@@ -32,6 +32,7 @@ async def top_members(
     active_only:   bool           = Query(default=False, description="Filter to active players only (deposit_count > 0)"),
     withdraw_only: bool           = Query(default=False, description="Filter to players who have at least one withdrawal (withdraw_count > 0)"),
     min_winloss: float | None     = Query(default=None, description="Only include members with winloss >= this value. Use `0` to get positive winloss (winners) only."),
+    max_winloss: float | None     = Query(default=None, description="Only include members with winloss <= this value. Use `-0.01` to get negative winloss (losers) only."),
 ):
     pool = await get_pool()
     try:
@@ -41,6 +42,7 @@ async def top_members(
                 active_only=active_only,
                 withdraw_only=withdraw_only,
                 min_winloss=min_winloss,
+                max_winloss=max_winloss,
             )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
