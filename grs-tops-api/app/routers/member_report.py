@@ -29,8 +29,9 @@ async def top_members(
     limit:       int            = Query(default=50, ge=1, le=500),
     offset:      int            = Query(default=0, ge=0),
     site:        str            = Query(default="grs", description="Site identifier", enum=["grs", "yume", "psm"]),
-    active_only: bool           = Query(default=False, description="Filter to active players only (deposit_count > 0)"),
-    min_winloss: float | None   = Query(default=None, description="Only include members with winloss >= this value. Use `0` to get positive winloss (winners) only."),
+    active_only:   bool           = Query(default=False, description="Filter to active players only (deposit_count > 0)"),
+    withdraw_only: bool           = Query(default=False, description="Filter to players who have at least one withdrawal (withdraw_count > 0)"),
+    min_winloss: float | None     = Query(default=None, description="Only include members with winloss >= this value. Use `0` to get positive winloss (winners) only."),
 ):
     pool = await get_pool()
     try:
@@ -38,6 +39,7 @@ async def top_members(
             return await member_report_service.get_top_members(
                 conn, site, sort_by, order, limit, offset,
                 active_only=active_only,
+                withdraw_only=withdraw_only,
                 min_winloss=min_winloss,
             )
     except ValueError as e:
