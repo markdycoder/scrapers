@@ -1,7 +1,9 @@
 import { spinnerRow, errorRow, snapMetaHtml } from "./utils.js";
 
-export const BASE = "http://localhost:8000/api/grs/member-report";
-export const BASE_DAILY = "http://localhost:8000/api/grs/daily-report";
+// Use relative paths so the same build works on localhost AND production.
+// The FastAPI server serves both the static files and the API, so no full URL is needed.
+export const BASE = "/api/grs/member-report";
+export const BASE_DAILY = "/api/grs/daily-report";
 
 export async function apiFetch(params) {
   const res = await fetch(`${BASE}/top?${params}`);
