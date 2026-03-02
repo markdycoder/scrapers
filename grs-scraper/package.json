@@ -17,7 +17,13 @@
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.js",
     "test:e2e": "vitest run --config vitest.e2e.config.js",
-    "test:all": "vitest run && vitest run --config vitest.integration.config.js"
+    "test:all": "vitest run && vitest run --config vitest.integration.config.js",
+    "prod:start": "pm2 start ecosystem.config.cjs",
+    "prod:stop": "pm2 stop grs-scraper",
+    "prod:restart": "pm2 restart grs-scraper",
+    "prod:reload": "pm2 reload grs-scraper",
+    "prod:logs": "pm2 logs grs-scraper",
+    "prod:status": "pm2 status"
   },
   "keywords": [
     "scraper",

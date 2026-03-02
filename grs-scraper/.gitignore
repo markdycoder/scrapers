@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+logs/
+!logs/.gitkeep
 
 # Environment variables (contains credentials)
 .env
