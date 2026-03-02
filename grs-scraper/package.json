@@ -1,0 +1,31 @@
+{
+  "name": "grs-scraper",
+  "version": "1.0.0",
+  "description": "GRS site scraper — member-report, summary, daily-winloss",
+  "type": "module",
+  "scripts": {
+    "member-report": "node member-report.js --site=grs",
+    "summary": "node summary.js --site=grs",
+    "daily-winloss": "node daily-winloss.js --site=grs",
+    "scheduler": "node scheduler-parallel.js --site=grs",
+    "only:member-report": "node scheduler-parallel.js --site=grs --only=member-report",
+    "only:summary": "node scheduler-parallel.js --site=grs --only=summary",
+    "only:daily-winloss": "node scheduler-parallel.js --site=grs --only=daily-winloss",
+    "install-browser": "npx playwright install chromium"
+  },
+  "keywords": [
+    "scraper",
+    "playwright",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "^1.40.0",
+    "dotenv": "^16.3.1",
+    "date-fns": "^2.30.0",
+    "node-cron": "^3.0.3",
+    "pg": "^8.11.3",
+    "cross-env": "^7.0.3"
+  }
+}
