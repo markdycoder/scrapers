@@ -9,7 +9,7 @@ import DailyWinlossScraper from "./src/scrapers/daily-winloss-scraper.js";
 
 /**
  * Parallel Scraper Scheduler — GRS
- * Runs 3 scrapers: summary (1m), daily-winloss (1m), member-report (2m)
+ * Runs 3 scrapers: summary (1m), daily-winloss (1m), member-report (1m)
  * Uses a single persistent browser session with shared authentication.
  *
  * Features:
@@ -293,9 +293,9 @@ scheduler.registerScraper({
 scheduler.registerScraper({
   name: "member-report",
   scraperClass: MemberReportScraper,
-  schedule: "*/2 * * * *", // every 2 minutes
+  schedule: "* * * * *", // every minute
   priority: 0, // NORMAL
-  description: "Every 2 minutes",
+  description: "Every 1 minute",
 });
 
 // ── Start ─────────────────────────────────────────────────────────────────────

@@ -274,6 +274,7 @@ class DailyWinlossScraper extends BaseScraper {
 
   /**
    * Save a single JSON file: daily-winloss-YYYY-MM-DD-HH-mm.json
+   * Uploads to B2 if enabled.
    */
   async saveOutputs(processedData, options) {
     const interval = options.interval || "manual";
@@ -282,7 +283,23 @@ class DailyWinlossScraper extends BaseScraper {
       this.getScraperName(),
       interval,
     );
-    await this.fileStorage.saveJson(processedData, filename, directory);
+    const result = await this.fileStorage.saveJson(
+      processedData,
+      filename,
+      directory,
+    );
+    // Upload to B2 asynchronously — does not block scraper or parallel orchestrator
+    if (this.b2Storage.isEnabled()) {
+      this.b2Storage
+        .uploadBatch([
+          {
+            path: result.path,
+            content: result.content,
+            contentType: "application/json",
+          },
+        ])
+        .catch((err) => this.logger.warn(`B2 upload error: ${err.message}`));
+    }
   }
 
   /**

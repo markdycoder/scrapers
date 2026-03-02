@@ -282,9 +282,11 @@ class BaseScraper {
       }
     }
 
-    // Upload to B2 in batch
+    // Upload to B2 asynchronously (fire-and-forget — does not block scraper or parallel orchestrator)
     if (files.length > 0 && this.b2Storage.isEnabled()) {
-      await this.b2Storage.uploadBatch(files);
+      this.b2Storage
+        .uploadBatch(files)
+        .catch((err) => this.logger.warn(`B2 upload error: ${err.message}`));
     }
   }
 

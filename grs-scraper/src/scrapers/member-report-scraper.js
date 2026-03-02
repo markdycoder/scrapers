@@ -9,7 +9,7 @@ import { format } from "date-fns";
  * Features:
  * - Full pagination (100 records per page)
  * - Always scrapes current day (date_from = date_to = today)
- * - JSON output only (no HTML, no B2 upload)
+ * - JSON output only (no HTML); B2 upload is fire-and-forget (async, non-blocking)
  * - Parses HTML member links to extract member_id and username
  * - Parses deposit/withdraw strings into count + amount
  */
@@ -326,13 +326,20 @@ class MemberReportScraper extends BaseScraper {
   }
 
   /**
-   * Override saveOutputs - JSON only, no B2 upload
+   * Override saveOutputs - JSON only, fire-and-forget B2 upload
    */
   async saveOutputs(processedData, options) {
+    const files = [];
     for (const [key, data] of Object.entries(processedData)) {
-      await this.saveDataFile(key, data, options);
+      const result = await this.saveDataFile(key, data, options);
+      if (result) files.push(result);
     }
-    // B2 upload intentionally skipped
+    // Upload to B2 asynchronously — does not block snapshot write or parallel orchestrator
+    if (files.length > 0 && this.b2Storage.isEnabled()) {
+      this.b2Storage
+        .uploadBatch(files)
+        .catch((err) => this.logger.warn(`B2 upload error: ${err.message}`));
+    }
   }
 
   /**
