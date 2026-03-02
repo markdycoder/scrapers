@@ -13,8 +13,9 @@ ALLOWED_SORT = frozenset({
 })
 
 # Computed SQL expressions for special sort keys (internal map — never raw user input)
+# ABS(withdraw_amount) is used because withdrawals are stored as negative values in the DB.
 _SORT_EXPR: dict[str, str] = {
-    "wd_dp_ratio": "withdraw_amount / NULLIF(deposit_amount, 0)",
+    "wd_dp_ratio": "ABS(withdraw_amount) / NULLIF(deposit_amount, 0)",
 }
 
 
@@ -95,6 +96,10 @@ async def get_top_members(
 
     if active_only:
         filters.append("deposit_count > 0")
+    # For wd_dp_ratio, only include members who have actually withdrawn;
+    # without this, members with 0 withdrawals float to top (ratio = 0 > negatives).
+    if sort_by == "wd_dp_ratio":
+        filters.append("withdraw_count > 0")
     if min_winloss is not None:
         params.append(float(min_winloss))
         filters.append(f"winloss >= ${len(params)}")
@@ -120,7 +125,7 @@ async def get_top_members(
             rebate_count,   rebate_amount,
             stake, winloss,
             register, lastlogin, lastdeposit,
-            withdraw_amount / NULLIF(deposit_amount, 0) AS wd_dp_ratio
+            ABS(withdraw_amount) / NULLIF(deposit_amount, 0) AS wd_dp_ratio
         FROM member_report
         WHERE {where_clause}
         ORDER BY {sort_expr} {order} NULLS LAST
@@ -131,11 +136,13 @@ async def get_top_members(
 
     # Recount total when filters reduce the result set
     total = snapshot["record_count"]
-    if active_only or min_winloss is not None:
+    if active_only or min_winloss is not None or sort_by == "wd_dp_ratio":
         count_params: list = [snapshot_id]
         count_filters = ["snapshot_id = $1"]
         if active_only:
             count_filters.append("deposit_count > 0")
+        if sort_by == "wd_dp_ratio":
+            count_filters.append("withdraw_count > 0")
         if min_winloss is not None:
             count_params.append(float(min_winloss))
             count_filters.append(f"winloss >= ${len(count_params)}")
