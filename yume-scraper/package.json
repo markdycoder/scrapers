@@ -9,6 +9,7 @@
     "start:dev": "cross-env NODE_ENV=development node agent-winloss.js",
     "start:prod": "cross-env NODE_ENV=production node agent-winloss.js",
     "summary": "node summary.js",
+    "daily-winloss": "node daily-winloss.js",
     "betlist": "node betlist.js",
     "betlist:backfill": "node betlist.js \"2026-01-07 00:00:00\" \"2026-01-07 23:59:59\" --limit=1000 --throttle=100 --daily-until-today",
     "member-banks": "node member-banks.js",

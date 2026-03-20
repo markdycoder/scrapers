@@ -18,7 +18,6 @@ class OnlineMemberScraper extends BaseScraper {
   constructor(config, logger) {
     super(config, logger);
     this.checkpointFile = "online-member-checkpoint.json";
-    this.b2UploadQueue = [];
   }
 
   /**
@@ -48,18 +47,18 @@ class OnlineMemberScraper extends BaseScraper {
         // Only use checkpoint if less than 1 hour old and same date
         const checkpointDate = format(
           new Date(checkpoint.date_from),
-          "yyyy-MM-dd"
+          "yyyy-MM-dd",
         );
         const currentDate = format(new Date(), "yyyy-MM-dd");
 
         if (age < 60 * 60 * 1000 && checkpointDate === currentDate) {
           await this.logger.log(
-            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
+            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`,
           );
           return checkpoint;
         } else {
           await this.logger.log(
-            "⏰ Checkpoint expired or date changed, starting fresh"
+            "⏰ Checkpoint expired or date changed, starting fresh",
           );
           await this.clearCheckpoint();
         }
@@ -119,7 +118,7 @@ class OnlineMemberScraper extends BaseScraper {
    */
   async fetchData(token, options) {
     await this.logger.log(
-      "📊 Fetching online member data with incremental saves..."
+      "📊 Fetching online member data with incremental saves...",
     );
 
     const apiUrl = "https://yume.nigaxo.com/member/online/data";
@@ -141,18 +140,18 @@ class OnlineMemberScraper extends BaseScraper {
 
     if (checkpoint) {
       await this.logger.log(
-        `🔄 Resuming from page ${pageNumber} (start=${start})`
+        `🔄 Resuming from page ${pageNumber} (start=${start})`,
       );
     }
 
     // Get last 2 saved records from database to detect duplicates
     const lastSavedRecords = await this.getLastSavedRecords(2, dateFrom);
     await this.logger.log(
-      `🔍 Last saved records: ${lastSavedRecords.length} records`
+      `🔍 Last saved records: ${lastSavedRecords.length} records`,
     );
     if (lastSavedRecords.length > 0) {
       await this.logger.log(
-        `   Most recent: ID ${lastSavedRecords[0].member_id} - ${lastSavedRecords[0].username} at ${lastSavedRecords[0].loginat}`
+        `   Most recent: ID ${lastSavedRecords[0].member_id} - ${lastSavedRecords[0].username} at ${lastSavedRecords[0].loginat}`,
       );
     }
 
@@ -170,12 +169,12 @@ class OnlineMemberScraper extends BaseScraper {
             await this.logger.log("🔄 Refreshing CSRF token...");
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
           }
 
           await this.logger.log(
-            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`
+            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`,
           );
 
           const payload = {
@@ -210,13 +209,13 @@ class OnlineMemberScraper extends BaseScraper {
                 data: res.ok ? await res.json() : null,
               };
             },
-            { url: apiUrl, data: payload }
+            { url: apiUrl, data: payload },
           );
 
           // Handle 419 - Token expired
           if (response.status === 419) {
             await this.logger.warn(
-              "⚠️  CSRF token expired (419), re-authenticating..."
+              "⚠️  CSRF token expired (419), re-authenticating...",
             );
 
             // Invalidate cached token to force fresh extraction
@@ -225,7 +224,7 @@ class OnlineMemberScraper extends BaseScraper {
             await this.coordinatedLogin();
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
             retryCount++;
             continue;
@@ -234,7 +233,7 @@ class OnlineMemberScraper extends BaseScraper {
           // Handle other errors
           if (response.status !== 200) {
             throw new Error(
-              `API request failed with status ${response.status}`
+              `API request failed with status ${response.status}`,
             );
           }
 
@@ -244,12 +243,12 @@ class OnlineMemberScraper extends BaseScraper {
         } catch (error) {
           retryCount++;
           await this.logger.warn(
-            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`
+            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`,
           );
 
           if (retryCount >= maxRetries) {
             throw new Error(
-              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`
+              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`,
             );
           }
 
@@ -262,7 +261,7 @@ class OnlineMemberScraper extends BaseScraper {
           await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
-            this.getCsrfPath()
+            this.getCsrfPath(),
           );
 
           // Wait before retry
@@ -277,7 +276,7 @@ class OnlineMemberScraper extends BaseScraper {
       totalRecords = pageData.total;
 
       await this.logger.log(
-        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`
+        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`,
       );
 
       // Process and save this page immediately to database (batch insert with ON CONFLICT DO NOTHING)
@@ -285,12 +284,12 @@ class OnlineMemberScraper extends BaseScraper {
         const processedRows = this.processPageRows(
           pageData.rows,
           dateFrom,
-          dateTo
+          dateTo,
         );
         const saved = await this.savePageToDatabaseBatch(processedRows);
         totalSaved += saved;
         await this.logger.log(
-          `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
+          `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`,
         );
 
         // Save checkpoint after each successful page
@@ -299,7 +298,7 @@ class OnlineMemberScraper extends BaseScraper {
           start + limit,
           totalSaved,
           dateFrom,
-          dateTo
+          dateTo,
         );
       }
 
@@ -321,17 +320,8 @@ class OnlineMemberScraper extends BaseScraper {
     await this.clearCheckpoint();
 
     await this.logger.log(
-      `✅ Pagination complete: ${totalSaved} records saved across ${pageNumber} page(s)`
+      `✅ Pagination complete: ${totalSaved} records saved across ${pageNumber} page(s)`,
     );
-
-    // Wait for any pending B2 uploads to complete
-    if (this.b2UploadQueue.length > 0) {
-      await this.logger.log(
-        `⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`
-      );
-      await Promise.all(this.b2UploadQueue);
-      await this.logger.log("✅ All B2 uploads completed");
-    }
 
     // Return summary (no rows in memory, already saved to DB)
     return {
@@ -427,7 +417,7 @@ class OnlineMemberScraper extends BaseScraper {
   async savePageToDatabaseBatch(processedRows) {
     if (!this.databaseStorage.isConfigured()) {
       await this.logger.warn(
-        "Database not configured, skipping page save to DB"
+        "Database not configured, skipping page save to DB",
       );
       return 0;
     }
@@ -463,8 +453,8 @@ class OnlineMemberScraper extends BaseScraper {
 
         placeholders.push(
           `(${rowPlaceholders.join(
-            ", "
-          )}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+            ", ",
+          )}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
         );
 
         // Add actual values
@@ -482,7 +472,7 @@ class OnlineMemberScraper extends BaseScraper {
           row.count_html,
           row.date_from,
           row.date_to,
-          JSON.stringify(row.raw_data)
+          JSON.stringify(row.raw_data),
         );
       });
 
@@ -514,7 +504,7 @@ class OnlineMemberScraper extends BaseScraper {
       return processedRows.length;
     } catch (error) {
       await this.logger.error(
-        `Batch insert failed: ${error.message}, falling back to individual inserts`
+        `Batch insert failed: ${error.message}, falling back to individual inserts`,
       );
 
       // Fallback to individual inserts if batch fails
@@ -575,7 +565,7 @@ class OnlineMemberScraper extends BaseScraper {
         saved++;
       } catch (error) {
         await this.logger.warn(
-          `Failed to save online member ${row.member_id}: ${error.message}`
+          `Failed to save online member ${row.member_id}: ${error.message}`,
         );
       }
     }
@@ -604,7 +594,7 @@ class OnlineMemberScraper extends BaseScraper {
       return result.rows;
     } catch (error) {
       await this.logger.warn(
-        `Failed to fetch last saved records: ${error.message}`
+        `Failed to fetch last saved records: ${error.message}`,
       );
       return [];
     }
@@ -615,10 +605,10 @@ class OnlineMemberScraper extends BaseScraper {
    */
   async processData(rawData, options) {
     await this.logger.log(
-      `🔄 Processing summary: ${rawData.records_saved} records saved from ${rawData.pages_fetched} pages`
+      `🔄 Processing summary: ${rawData.records_saved} records saved from ${rawData.pages_fetched} pages`,
     );
     await this.logger.log(
-      `📅 Date range: ${rawData.date_from} to ${rawData.date_to}`
+      `📅 Date range: ${rawData.date_from} to ${rawData.date_to}`,
     );
 
     // Capture page HTML for offline viewing
@@ -655,25 +645,19 @@ class OnlineMemberScraper extends BaseScraper {
 
     // Save files based on processed data structure
     for (const [key, data] of Object.entries(processedData)) {
+      if (key === "html" && !this.config.isHtmlOutputEnabled()) {
+        continue;
+      }
+
       const result = await this.saveDataFile(key, data, options);
       if (result) {
         files.push(result);
       }
     }
 
-    // Queue B2 uploads asynchronously (don't wait)
+    // Queue B2 uploads asynchronously in a detached worker
     if (files.length > 0 && this.b2Storage.isEnabled()) {
-      await this.logger.log(
-        `📤 Queueing ${files.length} files for B2 upload...`
-      );
-
-      // Upload in background without blocking
-      const uploadPromise = this.b2Storage.uploadBatch(files).catch((error) => {
-        this.logger.warn(`B2 upload failed: ${error.message}`);
-      });
-
-      // Store promise to wait for it at the end
-      this.b2UploadQueue.push(uploadPromise);
+      await this.b2Storage.queueUploadBatch(files);
     }
   }
 
@@ -685,12 +669,12 @@ class OnlineMemberScraper extends BaseScraper {
       // Save HTML with CSS fixes
       const filename = this.fileStorage.generateFilename(
         this.getScraperName(),
-        "html"
+        "html",
       );
       const directory = this.fileStorage.getScraperDirectory(
         this.getScraperName(),
         options.interval,
-        "html"
+        "html",
       );
 
       // Inject CSS fixes for offline viewing
@@ -699,7 +683,7 @@ class OnlineMemberScraper extends BaseScraper {
       const result = await this.fileStorage.saveHtml(
         fixedHtml,
         filename,
-        directory
+        directory,
       );
 
       return {
@@ -711,12 +695,12 @@ class OnlineMemberScraper extends BaseScraper {
       // Save JSON summary
       const filename = this.fileStorage.generateFilename(
         this.getScraperName(),
-        "json"
+        "json",
       );
       const directory = this.fileStorage.getScraperDirectory(
         this.getScraperName(),
         options.interval,
-        "json"
+        "json",
       );
 
       const result = await this.fileStorage.saveJson(data, filename, directory);
@@ -745,7 +729,7 @@ class OnlineMemberScraper extends BaseScraper {
   .datagrid-header { position: relative !important; }
   .datagrid-header-inner { margin-left: 0 !important; }
 </style>
-</head>`
+</head>`,
     );
   }
 
@@ -755,7 +739,7 @@ class OnlineMemberScraper extends BaseScraper {
    */
   async saveToDatabase(processedData, options) {
     await this.logger.log(
-      "✓ Database saves completed during pagination (incremental saves)"
+      "✓ Database saves completed during pagination (incremental saves)",
     );
     // No-op: Data was already saved page-by-page during fetchData
   }

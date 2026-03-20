@@ -24,7 +24,7 @@ class SummaryScraper extends BaseScraper {
     const dashboardUrl = baseUrl + "/dashboard#";
 
     await this.logger.log(
-      "🌐 Navigating to dashboard page with hash router..."
+      "🌐 Navigating to dashboard page with hash router...",
     );
     await this.page.goto(dashboardUrl, {
       waitUntil: "networkidle",
@@ -46,7 +46,7 @@ class SummaryScraper extends BaseScraper {
     return await this.csrfExtractor.extractToken(
       this.page,
       "/dashboard",
-      baseUrl
+      baseUrl,
     );
   }
 
@@ -68,7 +68,7 @@ class SummaryScraper extends BaseScraper {
 
     // Fetch from all endpoints in parallel
     await this.logger.log(
-      "📡 Fetching data from all 3 endpoints in parallel..."
+      "📡 Fetching data from all 3 endpoints in parallel...",
     );
     const results = await Promise.all([
       this.fetchSummaryEndpoint(endpoints.transaction, token, options),
@@ -91,7 +91,7 @@ class SummaryScraper extends BaseScraper {
     token,
     options,
     retryCount = 0,
-    maxRetries = 3
+    maxRetries = 3,
   ) {
     const payload = {
       website: 0,
@@ -121,7 +121,7 @@ class SummaryScraper extends BaseScraper {
           await this.logger.warn(
             `⚠️  CSRF token expired (419) for ${endpoint}, re-authenticating... (attempt ${
               retryCount + 1
-            }/${maxRetries})`
+            }/${maxRetries})`,
           );
 
           // Invalidate cached token to force fresh extraction
@@ -130,7 +130,7 @@ class SummaryScraper extends BaseScraper {
           await this.coordinatedLogin();
           const newToken = await this.csrfExtractor.extractToken(
             this.page,
-            "/dashboard"
+            "/dashboard",
           );
 
           // Exponential backoff: 1s, 2s, 4s
@@ -142,11 +142,11 @@ class SummaryScraper extends BaseScraper {
             newToken,
             options,
             retryCount + 1,
-            maxRetries
+            maxRetries,
           );
         } else {
           throw new Error(
-            `CSRF token expired after ${maxRetries} retry attempts`
+            `CSRF token expired after ${maxRetries} retry attempts`,
           );
         }
       }
@@ -168,7 +168,7 @@ class SummaryScraper extends BaseScraper {
         await this.logger.warn(
           `⚠️  Request to ${endpoint} failed (attempt ${
             retryCount + 1
-          }/${maxRetries}): ${error.message}`
+          }/${maxRetries}): ${error.message}`,
         );
 
         // Re-authenticate before retry
@@ -180,7 +180,7 @@ class SummaryScraper extends BaseScraper {
         await this.coordinatedLogin();
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
-          "/dashboard"
+          "/dashboard",
         );
 
         // Exponential backoff: 1s, 2s, 4s
@@ -192,7 +192,7 @@ class SummaryScraper extends BaseScraper {
           newToken,
           options,
           retryCount + 1,
-          maxRetries
+          maxRetries,
         );
       }
 
@@ -257,15 +257,8 @@ class SummaryScraper extends BaseScraper {
       },
     };
 
-    // Capture page HTML
-    const pageHtml = await this.capturePageHtml();
-
     return {
-      transaction: rawData.transaction,
-      winlose: rawData.winlose,
-      bonus: rawData.bonus,
-      combined: combined,
-      html: pageHtml,
+      summary: combined,
     };
   }
 
@@ -280,7 +273,7 @@ class SummaryScraper extends BaseScraper {
     const summaryUrl = `${baseUrl}/report/summary-new`;
 
     await this.logger.log(
-      `🌐 Navigating to summary report page: ${summaryUrl}`
+      `🌐 Navigating to summary report page: ${summaryUrl}`,
     );
     await this.page.goto(summaryUrl, {
       waitUntil: "networkidle",
@@ -366,7 +359,7 @@ class SummaryScraper extends BaseScraper {
         }
       });
     </script>
-  </head>`
+  </head>`,
     );
 
     await this.logger.success("Page HTML captured with data table");
@@ -385,7 +378,7 @@ class SummaryScraper extends BaseScraper {
       const directory = this.fileStorage.getScraperDirectory(
         scraperName,
         interval,
-        "html"
+        "html",
       );
       const result = await this.fileStorage.saveHtml(data, filename, directory);
 
@@ -400,7 +393,7 @@ class SummaryScraper extends BaseScraper {
       const directory = this.fileStorage.getScraperDirectory(
         scraperName,
         interval,
-        "json"
+        "json",
       );
       const result = await this.fileStorage.saveJson(data, filename, directory);
 
@@ -420,7 +413,7 @@ class SummaryScraper extends BaseScraper {
       return;
     }
 
-    const combined = processedData.combined;
+    const combined = processedData.summary;
     const { dateFrom, dateTo } = options;
 
     const query = `

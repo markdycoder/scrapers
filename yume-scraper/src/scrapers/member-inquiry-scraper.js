@@ -20,7 +20,6 @@ class MemberInquiryScraper extends BaseScraper {
   constructor(config, logger) {
     super(config, logger);
     this.checkpointFile = "member-inquiry-checkpoint.json";
-    this.b2UploadQueue = [];
   }
 
   /**
@@ -60,12 +59,12 @@ class MemberInquiryScraper extends BaseScraper {
         // Only use checkpoint if less than 1 hour old
         if (age < 60 * 60 * 1000) {
           await this.logger.log(
-            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
+            `📍 Found checkpoint: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`,
           );
           return checkpoint;
         } else {
           await this.logger.log(
-            "⏰ Checkpoint expired (>1 hour), starting fresh"
+            "⏰ Checkpoint expired (>1 hour), starting fresh",
           );
           await this.clearCheckpoint();
         }
@@ -130,11 +129,11 @@ class MemberInquiryScraper extends BaseScraper {
     // Get last 2 saved records from database to detect duplicates
     const lastSavedRecords = await this.getLastSavedRecords(2, createdFrom);
     await this.logger.log(
-      `🔍 Last saved records: ${lastSavedRecords.length} records from database`
+      `🔍 Last saved records: ${lastSavedRecords.length} records from database`,
     );
     if (lastSavedRecords.length > 0) {
       await this.logger.log(
-        `   Most recent: Account ID ${lastSavedRecords[0].account_id} (${lastSavedRecords[0].username}) registered at ${lastSavedRecords[0].register}`
+        `   Most recent: Account ID ${lastSavedRecords[0].account_id} (${lastSavedRecords[0].username}) registered at ${lastSavedRecords[0].register}`,
       );
     }
 
@@ -157,12 +156,12 @@ class MemberInquiryScraper extends BaseScraper {
             await this.logger.log("🔄 Refreshing CSRF token...");
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
           }
 
           await this.logger.log(
-            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`
+            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`,
           );
 
           const payload = {
@@ -221,13 +220,13 @@ class MemberInquiryScraper extends BaseScraper {
                 data: res.ok ? await res.json() : null,
               };
             },
-            { url: apiUrl, data: payload }
+            { url: apiUrl, data: payload },
           );
 
           // Handle 419 - Token expired
           if (response.status === 419) {
             await this.logger.warn(
-              "⚠️  CSRF token expired (419), re-authenticating..."
+              "⚠️  CSRF token expired (419), re-authenticating...",
             );
 
             // Invalidate cached token to force fresh extraction
@@ -236,7 +235,7 @@ class MemberInquiryScraper extends BaseScraper {
             await this.coordinatedLogin();
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
             retryCount++;
             continue;
@@ -245,7 +244,7 @@ class MemberInquiryScraper extends BaseScraper {
           // Handle other errors
           if (response.status !== 200) {
             throw new Error(
-              `API request failed with status ${response.status}`
+              `API request failed with status ${response.status}`,
             );
           }
 
@@ -255,12 +254,12 @@ class MemberInquiryScraper extends BaseScraper {
         } catch (error) {
           retryCount++;
           await this.logger.warn(
-            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`
+            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`,
           );
 
           if (retryCount >= maxRetries) {
             throw new Error(
-              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`
+              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`,
             );
           }
 
@@ -273,7 +272,7 @@ class MemberInquiryScraper extends BaseScraper {
           await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
-            this.getCsrfPath()
+            this.getCsrfPath(),
           );
 
           // Wait before retry
@@ -288,7 +287,7 @@ class MemberInquiryScraper extends BaseScraper {
       totalRecords = pageData.total;
 
       await this.logger.log(
-        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`
+        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`,
       );
 
       // Check if current page has any existing records
@@ -307,7 +306,7 @@ class MemberInquiryScraper extends BaseScraper {
 
           if (existingKeys.includes(key)) {
             await this.logger.log(
-              `🎯 Found existing record (Account ID: ${row.account_id}) on page ${pageNumber}`
+              `🎯 Found existing record (Account ID: ${row.account_id}) on page ${pageNumber}`,
             );
             foundExisting = true;
             break;
@@ -320,12 +319,12 @@ class MemberInquiryScraper extends BaseScraper {
           const processedRows = this.processPageRows(
             newRows,
             createdFrom,
-            createdTo
+            createdTo,
           );
           const saved = await this.savePageToDatabaseBatch(processedRows);
           totalSaved += saved;
           await this.logger.log(
-            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
+            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`,
           );
 
           // Save checkpoint after each successful page
@@ -341,12 +340,12 @@ class MemberInquiryScraper extends BaseScraper {
           const processedRows = this.processPageRows(
             pageData.rows,
             createdFrom,
-            createdTo
+            createdTo,
           );
           const saved = await this.savePageToDatabaseBatch(processedRows);
           totalSaved += saved;
           await this.logger.log(
-            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`
+            `   💾 Saved ${saved} records from page ${pageNumber} (${totalSaved} total)`,
           );
 
           // Save checkpoint after each successful page
@@ -377,17 +376,8 @@ class MemberInquiryScraper extends BaseScraper {
     await this.clearCheckpoint();
 
     await this.logger.log(
-      `✅ Pagination complete: ${totalSaved} records saved across ${pageNumber} page(s)`
+      `✅ Pagination complete: ${totalSaved} records saved across ${pageNumber} page(s)`,
     );
-
-    // Wait for any pending B2 uploads to complete
-    if (this.b2UploadQueue.length > 0) {
-      await this.logger.log(
-        `⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`
-      );
-      await Promise.all(this.b2UploadQueue);
-      await this.logger.log("✅ All B2 uploads completed");
-    }
 
     // Return summary (no rows in memory, already saved to DB)
     return {
@@ -504,7 +494,7 @@ class MemberInquiryScraper extends BaseScraper {
   async savePageToDatabaseBatch(processedRows) {
     if (!this.databaseStorage.isConfigured()) {
       await this.logger.warn(
-        "Database not configured, skipping page save to DB"
+        "Database not configured, skipping page save to DB",
       );
       return 0;
     }
@@ -587,7 +577,7 @@ class MemberInquiryScraper extends BaseScraper {
           row.city,
           row.created_from,
           row.created_to,
-          JSON.stringify(row.raw_data)
+          JSON.stringify(row.raw_data),
         );
       });
 
@@ -662,7 +652,7 @@ class MemberInquiryScraper extends BaseScraper {
       return processedRows.length;
     } catch (error) {
       await this.logger.error(
-        `Batch insert failed: ${error.message}, falling back to individual inserts`
+        `Batch insert failed: ${error.message}, falling back to individual inserts`,
       );
 
       // Fallback to individual inserts if batch fails
@@ -786,7 +776,7 @@ class MemberInquiryScraper extends BaseScraper {
         saved++;
       } catch (error) {
         await this.logger.warn(
-          `Failed to save member inquiry ${row.account_id}: ${error.message}`
+          `Failed to save member inquiry ${row.account_id}: ${error.message}`,
         );
       }
     }
@@ -819,14 +809,14 @@ class MemberInquiryScraper extends BaseScraper {
       // Log the actual records retrieved for debugging
       if (result.rows.length > 0) {
         await this.logger.log(
-          `   Latest in DB: Account ID ${result.rows[0].account_id} (${result.rows[0].username}) scraped at ${result.rows[0].scraped_at}`
+          `   Latest in DB: Account ID ${result.rows[0].account_id} (${result.rows[0].username}) scraped at ${result.rows[0].scraped_at}`,
         );
       }
 
       return result.rows;
     } catch (error) {
       await this.logger.warn(
-        `Failed to fetch last saved records: ${error.message}`
+        `Failed to fetch last saved records: ${error.message}`,
       );
       return [];
     }
@@ -838,7 +828,7 @@ class MemberInquiryScraper extends BaseScraper {
    */
   async processData(rawData, options) {
     await this.logger.log(
-      `🔄 Processing complete: ${rawData.records_saved} records saved from ${rawData.pages_fetched} pages`
+      `🔄 Processing complete: ${rawData.records_saved} records saved from ${rawData.pages_fetched} pages`,
     );
 
     // Capture page HTML for offline viewing
@@ -876,15 +866,19 @@ class MemberInquiryScraper extends BaseScraper {
 
     // Save files based on processed data structure
     for (const [key, data] of Object.entries(processedData)) {
+      if (key === "html" && !this.config.isHtmlOutputEnabled()) {
+        continue;
+      }
+
       const result = await this.saveDataFile(key, data, options);
       if (result) {
         files.push(result);
       }
     }
 
-    // Upload to B2 in batch
+    // Queue B2 upload in a detached worker so scraping and DB saves continue immediately
     if (files.length > 0 && this.b2Storage.isEnabled()) {
-      await this.b2Storage.uploadBatch(files);
+      await this.b2Storage.queueUploadBatch(files);
     }
   }
 
@@ -896,12 +890,12 @@ class MemberInquiryScraper extends BaseScraper {
       // Save HTML with CSS fixes
       const filename = this.fileStorage.generateFilename(
         this.getScraperName(),
-        "html"
+        "html",
       );
       const directory = this.fileStorage.getScraperDirectory(
         this.getScraperName(),
         options.interval,
-        "html"
+        "html",
       );
 
       // Inject CSS fixes for offline viewing
@@ -910,7 +904,7 @@ class MemberInquiryScraper extends BaseScraper {
       const result = await this.fileStorage.saveHtml(
         fixedHtml,
         filename,
-        directory
+        directory,
       );
 
       return {
@@ -922,12 +916,12 @@ class MemberInquiryScraper extends BaseScraper {
       // Save JSON (summary or full data)
       const filename = this.fileStorage.generateFilename(
         this.getScraperName(),
-        "json"
+        "json",
       );
       const directory = this.fileStorage.getScraperDirectory(
         this.getScraperName(),
         options.interval,
-        "json"
+        "json",
       );
 
       const result = await this.fileStorage.saveJson(data, filename, directory);
@@ -956,7 +950,7 @@ class MemberInquiryScraper extends BaseScraper {
   .datagrid-header { position: relative !important; }
   .datagrid-header-inner { margin-left: 0 !important; }
 </style>
-</head>`
+</head>`,
     );
   }
 
@@ -969,7 +963,7 @@ class MemberInquiryScraper extends BaseScraper {
     const recordsSaved = processedData.records_saved || 0;
     if (recordsSaved > 0) {
       await this.logger.log(
-        `💾 Database: ${recordsSaved} records saved (stream processing)`
+        `💾 Database: ${recordsSaved} records saved (stream processing)`,
       );
     } else {
       await this.logger.log("💾 No new records to save to database");

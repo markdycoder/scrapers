@@ -197,7 +197,7 @@ class BaseScraper {
     if (cookiesLoaded) {
       sessionValid = await this.sessionManager.isSessionValid(
         this.page,
-        this.config.loginUrl
+        this.config.loginUrl,
       );
     }
 
@@ -215,7 +215,7 @@ class BaseScraper {
     // Check if another process is already authenticating
     if (await this.lockManager.isLocked()) {
       await this.logger.log(
-        "⏳ Another scraper is authenticating, waiting for completion..."
+        "⏳ Another scraper is authenticating, waiting for completion...",
       );
 
       // Wait for lock to be released
@@ -227,11 +227,11 @@ class BaseScraper {
       if (cookiesLoaded) {
         const sessionValid = await this.sessionManager.isSessionValid(
           this.page,
-          this.config.loginUrl
+          this.config.loginUrl,
         );
         if (sessionValid) {
           await this.logger.log(
-            "✓ Used session from concurrent authentication"
+            "✓ Used session from concurrent authentication",
           );
           return;
         }
@@ -264,7 +264,7 @@ class BaseScraper {
     return await this.csrfExtractor.extractToken(
       this.page,
       targetPath,
-      baseUrl
+      baseUrl,
     );
   }
 
@@ -276,15 +276,19 @@ class BaseScraper {
 
     // Save files based on processed data structure
     for (const [key, data] of Object.entries(processedData)) {
+      if (key === "html" && !this.config.isHtmlOutputEnabled()) {
+        continue;
+      }
+
       const result = await this.saveDataFile(key, data, options);
       if (result) {
         files.push(result);
       }
     }
 
-    // Upload to B2 in batch
+    // Queue B2 upload in a detached worker so scraping and DB saves continue immediately
     if (files.length > 0 && this.b2Storage.isEnabled()) {
-      await this.b2Storage.uploadBatch(files);
+      await this.b2Storage.queueUploadBatch(files);
     }
   }
 
@@ -295,7 +299,7 @@ class BaseScraper {
     const filename = this.fileStorage.generateFilename(key);
     const directory = this.fileStorage.getScraperDirectory(
       this.getScraperName(),
-      options.interval
+      options.interval,
     );
 
     const result = await this.fileStorage.saveJson(data, filename, directory);

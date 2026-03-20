@@ -1,4 +1,6 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { spawn } from "child_process";
+import { fileURLToPath } from "url";
 
 /**
  * Backblaze B2 storage utility
@@ -10,6 +12,9 @@ class B2Storage {
     this.config = config;
     this.logger = logger;
     this.client = null;
+    this.workerPath = fileURLToPath(
+      new URL("./b2-upload-worker.js", import.meta.url),
+    );
 
     if (this.config.isB2Configured()) {
       this.client = new S3Client({
@@ -69,22 +74,59 @@ class B2Storage {
 
     const results = await Promise.allSettled(
       files.map(({ path, content, contentType }) =>
-        this.upload(path, content, contentType)
-      )
+        this.upload(path, content, contentType),
+      ),
     );
 
     const success = results.filter(
-      (r) => r.status === "fulfilled" && r.value
+      (r) => r.status === "fulfilled" && r.value,
     ).length;
     const failed = results.length - success;
 
     if (success > 0) {
       await this.logger.log(
-        `☁️  B2 batch upload: ${success} succeeded, ${failed} failed`
+        `☁️  B2 batch upload: ${success} succeeded, ${failed} failed`,
       );
     }
 
     return { success, failed };
+  }
+
+  /**
+   * Queue uploads in a detached worker so scraping and DB writes are not blocked.
+   */
+  async queueUploadBatch(files) {
+    if (!this.isEnabled() || files.length === 0) {
+      return false;
+    }
+
+    try {
+      const workerPayload = files.map(({ path, contentType }) => ({
+        path,
+        contentType,
+      }));
+
+      const child = spawn(
+        process.execPath,
+        [this.workerPath, JSON.stringify(workerPayload)],
+        {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        },
+      );
+
+      child.unref();
+
+      await this.logger.log(
+        `☁️  Queued ${files.length} file(s) for asynchronous B2 upload`,
+      );
+
+      return true;
+    } catch (error) {
+      await this.logger.warn(`Failed to queue B2 upload: ${error.message}`);
+      return false;
+    }
   }
 }
 

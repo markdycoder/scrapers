@@ -50,7 +50,7 @@ class ScraperScheduler {
     this.log(`📝 Registered scraper: ${name}`);
     this.log(`   Schedule: ${description || schedule}`);
     this.log(
-      `   Priority: ${priority} (${priority === 1 ? "HIGH" : "NORMAL"})`
+      `   Priority: ${priority} (${priority === 1 ? "HIGH" : "NORMAL"})`,
     );
   }
 
@@ -104,8 +104,8 @@ class ScraperScheduler {
 
     this.log(
       `⏰ ${name}: First run at ${format(nextRun, "HH:mm:ss")} (in ${Math.floor(
-        delayMs / 1000
-      )}s)`
+        delayMs / 1000,
+      )}s)`,
     );
 
     // Wait until aligned time, then start cron
@@ -153,7 +153,7 @@ class ScraperScheduler {
 
     // Queue with priority (higher priority scrapers go first)
     this.log(
-      `⏳ ${name}: Queued (${this.runningScrapers.size} running, ${this.queue.length} queued)`
+      `⏳ ${name}: Queued (${this.runningScrapers.size} running, ${this.queue.length} queued)`,
     );
     this.queue.push(queueItem);
 
@@ -232,7 +232,7 @@ class ScraperScheduler {
     }
 
     this.log(
-      `▶️  ${nextItem.name}: Starting from queue (${this.queue.length} remaining)`
+      `▶️  ${nextItem.name}: Starting from queue (${this.queue.length} remaining)`,
     );
     await this.executeScraper(nextItem);
   }
@@ -330,7 +330,7 @@ class ScraperScheduler {
 
       if (elapsed > maxWaitTime) {
         this.log(
-          `⚠️  Timeout waiting for scrapers. Force exiting with ${this.runningScrapers.size} still running.`
+          `⚠️  Timeout waiting for scrapers. Force exiting with ${this.runningScrapers.size} still running.`,
         );
         break;
       }
@@ -338,7 +338,7 @@ class ScraperScheduler {
       this.log(
         `⏳ Waiting for ${
           this.runningScrapers.size
-        } scraper(s) to complete... (${Math.floor(elapsed / 1000)}s elapsed)`
+        } scraper(s) to complete... (${Math.floor(elapsed / 1000)}s elapsed)`,
       );
       await new Promise((resolve) => setTimeout(resolve, checkInterval));
     }
@@ -374,13 +374,13 @@ scheduler.registerScraper({
   description: "Every minute",
 });
 
-scheduler.registerScraper({
-  name: "agent-winloss",
-  script: "agent-winloss.js",
-  schedule: "*/5 * * * *", // Every 5 minutes
-  priority: 0, // NORMAL priority
-  description: "Every 5 minutes",
-});
+// scheduler.registerScraper({
+//   name: "agent-winloss",
+//   script: "agent-winloss.js",
+//   schedule: "*/5 * * * *", // Every 5 minutes
+//   priority: 0, // NORMAL priority
+//   description: "Every 5 minutes",
+// });
 
 // Disabled scrapers - uncomment to re-enable
 scheduler.registerScraper({

@@ -85,13 +85,13 @@ class DailyWinlossScraper extends BaseScraper {
             data: res.ok ? await res.json() : null,
           };
         },
-        { url: apiUrl, data: payload }
+        { url: apiUrl, data: payload },
       );
 
       // Handle 401 - Authentication failed (session expired)
       if (response.status === 401) {
         await this.logger.warn(
-          "⚠️  Authentication failed (401), session expired - re-authenticating..."
+          "⚠️  Authentication failed (401), session expired - re-authenticating...",
         );
 
         // Invalidate cached token to force fresh extraction
@@ -101,7 +101,7 @@ class DailyWinlossScraper extends BaseScraper {
         await this.coordinatedLogin();
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
-          this.getCsrfPath()
+          this.getCsrfPath(),
         );
 
         // Retry with new token and session
@@ -129,12 +129,12 @@ class DailyWinlossScraper extends BaseScraper {
               data: res.ok ? await res.json() : null,
             };
           },
-          { url: apiUrl, data: payload }
+          { url: apiUrl, data: payload },
         );
 
         if (retryResponse.status !== 200) {
           throw new Error(
-            `API request failed with status ${retryResponse.status} after re-authentication`
+            `API request failed with status ${retryResponse.status} after re-authentication`,
           );
         }
 
@@ -143,7 +143,7 @@ class DailyWinlossScraper extends BaseScraper {
       // Handle 419 - Token expired
       else if (response.status === 419) {
         await this.logger.warn(
-          "⚠️  CSRF token expired (419), refreshing token..."
+          "⚠️  CSRF token expired (419), refreshing token...",
         );
 
         // Invalidate cached token to force fresh extraction
@@ -152,7 +152,7 @@ class DailyWinlossScraper extends BaseScraper {
         // For 419, we only need to refresh the token, not re-login
         const newToken = await this.csrfExtractor.extractToken(
           this.page,
-          this.getCsrfPath()
+          this.getCsrfPath(),
         );
 
         // Retry with new token
@@ -180,12 +180,12 @@ class DailyWinlossScraper extends BaseScraper {
               data: res.ok ? await res.json() : null,
             };
           },
-          { url: apiUrl, data: payload }
+          { url: apiUrl, data: payload },
         );
 
         if (retryResponse.status !== 200) {
           throw new Error(
-            `API request failed with status ${retryResponse.status} after token refresh`
+            `API request failed with status ${retryResponse.status} after token refresh`,
           );
         }
 
@@ -197,7 +197,7 @@ class DailyWinlossScraper extends BaseScraper {
       const data = response.data;
 
       await this.logger.log(
-        `✅ Fetched ${data.rows.length} record(s) (total: ${data.total})`
+        `✅ Fetched ${data.rows.length} record(s) (total: ${data.total})`,
       );
 
       return {
@@ -245,19 +245,28 @@ class DailyWinlossScraper extends BaseScraper {
 
     await this.logger.log(`✅ Processed ${processedRecords.length} record(s)`);
 
+    const summary = {
+      date: rawData.date_from,
+      total_records: processedRecords.length,
+      register: processedRecords[0]?.register || 0,
+      active: processedRecords[0]?.active || 0,
+      online: processedRecords[0]?.online || 0,
+      deposit: processedRecords[0]?.deposit || 0,
+      withdraw: processedRecords[0]?.withdraw || 0,
+      winloss: processedRecords[0]?.winloss || 0,
+      ngr: processedRecords[0]?.ngr || 0,
+    };
+
     return {
-      records: processedRecords,
-      footer: rawData.footer,
-      summary: {
-        date: rawData.date_from,
-        total_records: processedRecords.length,
-        register: processedRecords[0]?.register || 0,
-        active: processedRecords[0]?.active || 0,
-        online: processedRecords[0]?.online || 0,
-        deposit: processedRecords[0]?.deposit || 0,
-        withdraw: processedRecords[0]?.withdraw || 0,
-        winloss: processedRecords[0]?.winloss || 0,
-        ngr: processedRecords[0]?.ngr || 0,
+      "daily-winloss": {
+        metadata: {
+          scraped_at: new Date().toISOString(),
+          date_from: rawData.date_from,
+          date_to: rawData.date_to,
+        },
+        records: processedRecords,
+        footer: rawData.footer,
+        summary,
       },
     };
   }
@@ -267,7 +276,7 @@ class DailyWinlossScraper extends BaseScraper {
    * Uses UPSERT to handle duplicate dates
    */
   async saveToDatabase(processedData, options) {
-    const records = processedData.records;
+    const records = processedData["daily-winloss"].records;
 
     if (records.length === 0) {
       await this.logger.warn("⚠️  No records to save");
@@ -275,7 +284,7 @@ class DailyWinlossScraper extends BaseScraper {
     }
 
     await this.logger.log(
-      `💾 Saving ${records.length} record(s) to database...`
+      `💾 Saving ${records.length} record(s) to database...`,
     );
 
     const tableName = "daily_winloss";
@@ -334,7 +343,7 @@ class DailyWinlossScraper extends BaseScraper {
    * Generate summary statistics
    */
   async generateSummary(processedData, savedCount, options) {
-    const summary = processedData.summary;
+    const summary = processedData["daily-winloss"].summary;
 
     await this.logger.separator("📊 Daily Win/Loss Summary");
     await this.logger.log(`Date: ${summary.date}`);

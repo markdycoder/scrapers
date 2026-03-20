@@ -65,7 +65,7 @@ class BetlistScraper extends BaseScraper {
           checkpoint.date_to !== dateTo
         ) {
           await this.logger.warn(
-            `⚠️  Checkpoint date mismatch. Expected ${dateFrom} to ${dateTo}, found ${checkpoint.date_from} to ${checkpoint.date_to}. Starting fresh.`
+            `⚠️  Checkpoint date mismatch. Expected ${dateFrom} to ${dateTo}, found ${checkpoint.date_from} to ${checkpoint.date_to}. Starting fresh.`,
           );
           await this.clearCheckpoint(dateFrom, dateTo);
           return null;
@@ -74,7 +74,7 @@ class BetlistScraper extends BaseScraper {
         // Only use checkpoint if less than 24 hours old (allow longer for historical backfill)
         if (age < 24 * 60 * 60 * 1000) {
           await this.logger.log(
-            `📍 Found checkpoint for ${dateFrom}: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`
+            `📍 Found checkpoint for ${dateFrom}: Resume from page ${checkpoint.page_number} (${checkpoint.records_saved} records saved)`,
           );
           return checkpoint;
         } else {
@@ -158,20 +158,20 @@ class BetlistScraper extends BaseScraper {
         // If last bet is older than expected start time, we have a gap - backfill it
         if (lastTime < expectedTime) {
           const gapMinutes = Math.round(
-            (expectedTime - lastTime) / (1000 * 60)
+            (expectedTime - lastTime) / (1000 * 60),
           );
 
           await this.logger.warn(
             `⚠️  GAP DETECTED: Last bet ${format(
               lastTime,
-              "yyyy-MM-dd HH:mm:ss"
+              "yyyy-MM-dd HH:mm:ss",
             )}, expected ${format(
               expectedTime,
-              "yyyy-MM-dd HH:mm:ss"
-            )} (${gapMinutes} min gap)`
+              "yyyy-MM-dd HH:mm:ss",
+            )} (${gapMinutes} min gap)`,
           );
           await this.logger.log(
-            `🔄 BACKFILL MODE: Scraping from last known bet to catch up`
+            `🔄 BACKFILL MODE: Scraping from last known bet to catch up`,
           );
 
           return {
@@ -183,7 +183,7 @@ class BetlistScraper extends BaseScraper {
       }
     } catch (error) {
       await this.logger.warn(
-        `⚠️  Failed to check for gaps: ${error.message}. Using standard window.`
+        `⚠️  Failed to check for gaps: ${error.message}. Using standard window.`,
       );
     }
 
@@ -224,7 +224,7 @@ class BetlistScraper extends BaseScraper {
    */
   async fetchData(token, options) {
     await this.logger.log(
-      "📊 Fetching betlist data with optimized batch processing..."
+      "📊 Fetching betlist data with optimized batch processing...",
     );
 
     const apiUrl = "https://yume.nigaxo.com/report/betlist/data";
@@ -233,9 +233,8 @@ class BetlistScraper extends BaseScraper {
     const maxRetries = 3;
 
     // Get smart time window with gap detection
-    const { dateFrom, dateTo, isBackfill } = await this.getSmartTimeWindow(
-      options
-    );
+    const { dateFrom, dateTo, isBackfill } =
+      await this.getSmartTimeWindow(options);
 
     await this.logger.log(`📅 Date range: ${dateFrom} to ${dateTo}`);
     if (isBackfill) {
@@ -253,7 +252,7 @@ class BetlistScraper extends BaseScraper {
 
     if (checkpoint) {
       await this.logger.log(
-        `🔄 Resuming from page ${pageNumber} (start=${start})`
+        `🔄 Resuming from page ${pageNumber} (start=${start})`,
       );
     }
 
@@ -272,12 +271,12 @@ class BetlistScraper extends BaseScraper {
             await this.logger.log("🔄 Refreshing CSRF token...");
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
           }
 
           await this.logger.log(
-            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`
+            `📄 Fetching page ${pageNumber} (start=${start}, limit=${limit})...`,
           );
 
           const payload = {
@@ -316,13 +315,13 @@ class BetlistScraper extends BaseScraper {
                 data: res.ok ? await res.json() : null,
               };
             },
-            { url: apiUrl, data: payload }
+            { url: apiUrl, data: payload },
           );
 
           // Handle 419 - Token expired
           if (response.status === 419) {
             await this.logger.warn(
-              "⚠️  CSRF token expired (419), re-authenticating..."
+              "⚠️  CSRF token expired (419), re-authenticating...",
             );
 
             // Invalidate cached token to force fresh extraction
@@ -331,7 +330,7 @@ class BetlistScraper extends BaseScraper {
             await this.coordinatedLogin();
             currentToken = await this.csrfExtractor.extractToken(
               this.page,
-              this.getCsrfPath()
+              this.getCsrfPath(),
             );
             retryCount++;
             continue;
@@ -340,7 +339,7 @@ class BetlistScraper extends BaseScraper {
           // Handle other errors
           if (response.status !== 200) {
             throw new Error(
-              `API request failed with status ${response.status}`
+              `API request failed with status ${response.status}`,
             );
           }
 
@@ -350,12 +349,12 @@ class BetlistScraper extends BaseScraper {
         } catch (error) {
           retryCount++;
           await this.logger.warn(
-            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`
+            `⚠️  Page ${pageNumber} attempt ${retryCount}/${maxRetries} failed: ${error.message}`,
           );
 
           if (retryCount >= maxRetries) {
             throw new Error(
-              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`
+              `Failed to fetch page ${pageNumber} after ${maxRetries} attempts: ${error.message}`,
             );
           }
 
@@ -368,7 +367,7 @@ class BetlistScraper extends BaseScraper {
           await this.coordinatedLogin();
           currentToken = await this.csrfExtractor.extractToken(
             this.page,
-            this.getCsrfPath()
+            this.getCsrfPath(),
           );
 
           // Wait before retry
@@ -383,7 +382,7 @@ class BetlistScraper extends BaseScraper {
       totalRecords = pageData.total;
 
       await this.logger.log(
-        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`
+        `   ✓ Page ${pageNumber}: ${pageData.rows.length} records (total: ${totalRecords})`,
       );
 
       // Process and save this page immediately to database (batch insert)
@@ -391,16 +390,15 @@ class BetlistScraper extends BaseScraper {
         const processedRows = this.processPageRows(
           pageData.rows,
           dateFrom,
-          dateTo
+          dateTo,
         );
-        const { saved, duplicates } = await this.savePageToDatabaseBatch(
-          processedRows
-        );
+        const { saved, duplicates } =
+          await this.savePageToDatabaseBatch(processedRows);
         totalSaved += saved;
         duplicateCount += duplicates;
 
         await this.logger.log(
-          `   💾 Saved ${saved} records from page ${pageNumber} (${duplicates} duplicates skipped, ${totalSaved} total saved)`
+          `   💾 Saved ${saved} records from page ${pageNumber} (${duplicates} duplicates skipped, ${totalSaved} total saved)`,
         );
 
         // Log performance metrics every 50 pages
@@ -411,8 +409,8 @@ class BetlistScraper extends BaseScraper {
             ((start + pageData.rows.length) / totalRecords) * 100;
           await this.logger.log(
             `⚡ Performance: ${rate.toFixed(0)} records/sec, ${elapsed.toFixed(
-              0
-            )}s elapsed, ${progress.toFixed(1)}% complete`
+              0,
+            )}s elapsed, ${progress.toFixed(1)}% complete`,
           );
         }
 
@@ -422,7 +420,7 @@ class BetlistScraper extends BaseScraper {
           start + limit,
           totalSaved,
           dateFrom,
-          dateTo
+          dateTo,
         );
       }
 
@@ -447,22 +445,13 @@ class BetlistScraper extends BaseScraper {
     const rate = totalSaved / elapsed;
 
     await this.logger.log(
-      `✅ Pagination complete: ${totalSaved} records saved, ${duplicateCount} duplicates skipped`
+      `✅ Pagination complete: ${totalSaved} records saved, ${duplicateCount} duplicates skipped`,
     );
     await this.logger.log(
       `📊 Final stats: ${pageNumber} pages, ${rate.toFixed(
-        0
-      )} records/sec, ${elapsed.toFixed(0)}s total`
+        0,
+      )} records/sec, ${elapsed.toFixed(0)}s total`,
     );
-
-    // Wait for any pending B2 uploads to complete
-    if (this.b2UploadQueue.length > 0) {
-      await this.logger.log(
-        `⏳ Waiting for ${this.b2UploadQueue.length} B2 uploads...`
-      );
-      await Promise.all(this.b2UploadQueue);
-      await this.logger.log("✅ All B2 uploads completed");
-    }
 
     // Return summary
     return {
@@ -613,7 +602,7 @@ class BetlistScraper extends BaseScraper {
 
         batch.forEach((row) => {
           placeholders.push(
-            `($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`
+            `($${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++}, $${paramIndex++})`,
           );
 
           values.push(
@@ -633,7 +622,7 @@ class BetlistScraper extends BaseScraper {
             row.pshare,
             row.pwin,
             row.date_from,
-            row.date_to
+            row.date_to,
             // raw_data excluded for performance - add if needed: JSON.stringify(row.raw_data)
           );
         });
@@ -659,7 +648,7 @@ class BetlistScraper extends BaseScraper {
       };
     } catch (error) {
       await this.logger.error(
-        `❌ Database batch insert failed: ${error.message}`
+        `❌ Database batch insert failed: ${error.message}`,
       );
       throw error;
     }
@@ -679,7 +668,7 @@ class BetlistScraper extends BaseScraper {
    */
   async saveOutputs(processedData, options) {
     await this.logger.log(
-      "📁 File generation disabled - data saved to database only"
+      "📁 File generation disabled - data saved to database only",
     );
     // Skip file generation and B2 uploads for betlist
     return;

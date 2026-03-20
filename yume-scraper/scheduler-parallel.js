@@ -63,7 +63,7 @@ class ParallelScheduler {
     this.log(`📝 Registered scraper: ${name}`);
     this.log(`   Schedule: ${description || schedule}`);
     this.log(
-      `   Priority: ${priority} (${priority === 1 ? "HIGH" : "NORMAL"})`
+      `   Priority: ${priority} (${priority === 1 ? "HIGH" : "NORMAL"})`,
     );
     this.log(`   Interval: ${interval}`);
   }
@@ -122,7 +122,7 @@ class ParallelScheduler {
 
     for (const [name, scraper] of this.schedules) {
       await this.logger.log(
-        `   - ${name}: ${scraper.description} (priority: ${scraper.priority})`
+        `   - ${name}: ${scraper.description} (priority: ${scraper.priority})`,
       );
     }
 
@@ -199,7 +199,7 @@ class ParallelScheduler {
         await this.logger.log(
           `♻️  Browser recycling triggered (${
             this.executionCount
-          } executions = ${this.executionCount / 60} hours)`
+          } executions = ${this.executionCount / 60} hours)`,
         );
 
         if (this.persistentBrowser) {
@@ -208,7 +208,7 @@ class ParallelScheduler {
             await this.logger.log("✅ Old browser closed successfully");
           } catch (error) {
             await this.logger.warn(
-              `Failed to close old browser: ${error.message}`
+              `Failed to close old browser: ${error.message}`,
             );
           }
         }
@@ -221,7 +221,7 @@ class ParallelScheduler {
       await this.logger.separator(
         `🚀 Executing Parallel Batch [${executionId}] (execution #${
           this.executionCount + 1
-        })`
+        })`,
       );
 
       // Prepare scraper configurations
@@ -237,7 +237,7 @@ class ParallelScheduler {
 
         const scraperInstance = new config.scraperClass(
           this.config,
-          this.logger
+          this.logger,
         );
         scraperConfigs.push({
           name,
@@ -256,7 +256,7 @@ class ParallelScheduler {
         this.config,
         this.logger,
         this.persistentBrowser,
-        this.persistentContext
+        this.persistentContext,
       );
 
       // Update persistent browser and context for next run
@@ -268,7 +268,7 @@ class ParallelScheduler {
 
       // Log overall success/failure
       const allSuccess = Object.values(results.scrapers).every(
-        (result) => result.success
+        (result) => result.success,
       );
 
       if (allSuccess) {
@@ -365,13 +365,13 @@ scheduler.registerScraper({
   description: "Every minute (HIGH priority)",
 });
 
-scheduler.registerScraper({
-  name: "agent-winloss",
-  scraperClass: AgentWinlossScraper,
-  schedule: "*/5 * * * *", // Every 5 minutes
-  priority: 0,
-  description: "Every 5 minutes",
-});
+// scheduler.registerScraper({
+//   name: "agent-winloss",
+//   scraperClass: AgentWinlossScraper,
+//   schedule: "*/5 * * * *", // Every 5 minutes
+//   priority: 0,
+//   description: "Every 5 minutes",
+// });
 
 scheduler.registerScraper({
   name: "member-banks",
