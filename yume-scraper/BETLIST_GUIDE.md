@@ -187,6 +187,51 @@ run-betlist-scraper.bat "2026-01-07 14:00:00" "2026-01-07 15:10:00"
 node betlist.js "2026-01-07 14:00:00" "2026-01-07 15:10:00"
 ```
 
+#### Daily Backfill Until Today
+
+Run one full day at a time and automatically continue with the next day until today in Asia/Manila:
+
+```bash
+# Windows
+run-betlist-scraper.bat "2026-01-07 00:00:00" "2026-01-07 23:59:59" --limit=1000 --throttle=100 --daily-until-today
+
+# Linux/Mac
+node betlist.js "2026-01-07 00:00:00" "2026-01-07 23:59:59" --limit=1000 --throttle=100 --daily-until-today
+```
+
+How it works:
+
+1. Scrapes January 7, 2026 from `00:00:00` to `23:59:59`
+2. When that day finishes, automatically runs January 8, 2026
+3. Continues one full day at a time until today's date in Philippine time
+4. Stops immediately if any day fails so you can inspect logs/checkpoints before resuming
+
+#### Daily Backfill With PM2
+
+Use PM2 on Ubuntu production servers so the backfill keeps running after you disconnect from SSH:
+
+```bash
+# Start with the dedicated PM2 config
+npm run pm2:start:betlist-backfill:prod
+
+# Watch logs
+npm run pm2:logs:betlist-backfill
+
+# Check status
+npm run pm2:status:betlist-backfill
+
+# Stop or remove the process
+npm run pm2:stop:betlist-backfill
+npm run pm2:delete:betlist-backfill
+```
+
+Notes:
+
+1. The dedicated PM2 app is named `betlist-backfill`
+2. It runs this exact command internally: `node betlist.js "2026-01-07 00:00:00" "2026-01-07 23:59:59" --limit=1000 --throttle=100 --daily-until-today`
+3. `autorestart` is disabled on purpose so PM2 does not restart from January 7 again after a successful completion
+4. If you want PM2 to restore this process after a reboot while it is still running, use `pm2 save` and `pm2 startup`
+
 ### Automated Scheduling
 
 #### Option 1: Sequential Scheduler (scheduler.js)

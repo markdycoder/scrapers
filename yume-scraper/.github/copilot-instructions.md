@@ -14,7 +14,7 @@
 
 **Key Files:**
 
-- `agent-winloss.js` / `summary.js` / `member-banks.js` / `online-member.js` / `member-inquiry.js` - Entry points (initialize Config, Logger, Scraper)
+- `agent-winloss.js` / `summary.js` / `member-banks.js` / `online-member.js` / `member-inquiry.js` / `betlist.js` / `daily-winloss.js` - Entry points (initialize Config, Logger, Scraper)
 - `src/scrapers/base-scraper.js` - Template Method pattern base class (all scrapers extend this)
   - `run()` - Standard standalone execution
   - `runParallel()` - NEW: Parallel execution with shared browser
@@ -36,6 +36,9 @@ npm run summary              # Summary scraper
 npm run member-banks         # Member banks scraper (pagination + checkpointing)
 npm run online-member        # Online member scraper
 npm run member-inquiry       # Member inquiry scraper
+node daily-winloss.js        # Daily win/loss scraper (today's date, single-record UPSERT)
+node betlist.js              # Betlist scraper (auto time window with gap detection)
+node betlist.js "2026-01-07 14:00:00" "2026-01-07 15:10:00"  # Manual date range
 
 # Schedulers
 npm run scheduler            # Legacy sequential scheduler (process spawning)
@@ -94,10 +97,12 @@ src/
     ├── summary-scraper.js
     ├── member-banks-scraper.js    # Pagination + checkpointing
     ├── online-member-scraper.js
-    └── member-inquiry-scraper.js
+    ├── member-inquiry-scraper.js
+    ├── daily-winloss-scraper.js   # Daily W/L report (single-record UPSERT)
+    └── betlist-scraper.js         # Bet records (300K+/day, hourly, gap detection)
 ```
 
-**Entry Points:** `agent-winloss.js`, `summary.js`, `member-banks.js`, `online-member.js`, `member-inquiry.js` (initialize Config, Logger, Scraper and call `run()`)
+**Entry Points:** `agent-winloss.js`, `summary.js`, `member-banks.js`, `online-member.js`, `member-inquiry.js`, `betlist.js`, `daily-winloss.js` (initialize Config, Logger, Scraper and call `run()`)
 
 ### SOLID Principles Applied
 
@@ -288,13 +293,13 @@ while (retryCount < maxRetries) {
     // Handle 419 - Token expired
     if (response.status === 419) {
       await this.logger.warn(
-        `⚠️  CSRF token expired (419), re-authenticating...`
+        `⚠️  CSRF token expired (419), re-authenticating...`,
       );
       await this.authenticator.login(this.page);
       await this.sessionManager.saveCookies(this.context);
       currentToken = await this.csrfExtractor.extractToken(
         this.page,
-        this.getCsrfPath()
+        this.getCsrfPath(),
       );
       retryCount++;
       continue;
@@ -357,7 +362,7 @@ while (!foundExisting) {
       if (pageNumber > 1 && pageNumber % 50 === 1) {
         currentToken = await this.csrfExtractor.extractToken(
           this.page,
-          this.getCsrfPath()
+          this.getCsrfPath(),
         );
       }
 
@@ -367,7 +372,7 @@ while (!foundExisting) {
         await this.authenticator.login(this.page);
         currentToken = await this.csrfExtractor.extractToken(
           this.page,
-          this.getCsrfPath()
+          this.getCsrfPath(),
         );
         retryCount++;
         continue;
@@ -721,7 +726,6 @@ The [online-member-scraper.js](../src/scrapers/online-member-scraper.js) is a **
 **Production Optimizations (2026-01-07):**
 
 1. **Fixed duplicate detection** (CRITICAL):
-
    - Previously stopped scanning at first duplicate (data loss risk)
    - Now scans all pages with `ON CONFLICT DO NOTHING` for accurate de-duplication
    - Captures +60% more data (40% → 100% capture rate)
@@ -740,7 +744,6 @@ The [online-member-scraper.js](../src/scrapers/online-member-scraper.js) is a **
    ```
 
 3. **Browser recycling** (prevents memory leaks):
-
    - Scheduler restarts browser every 360 executions (~6 hours)
    - Maintains stable 150-180MB memory usage (was 1.2GB/day)
    - Tracked via `executionCount` in `scheduler-parallel.js`
@@ -792,6 +795,57 @@ const results = await Promise.all([
 
 **Why:** Target site uses hash-based routing; must initialize SPA state before API calls.
 
+#### Daily Win/Loss Scraper (Lightweight, Auto-Date)
+
+The [daily-winloss-scraper.js](../src/scrapers/daily-winloss-scraper.js) is a **simple single-record scraper** that always targets today's date:
+
+**Key Features:**
+
+- **Dynamic date**: Always uses today in Philippine timezone (no `--date-from` needed)
+- **Single record**: No pagination — one record per day, UPSERT by date
+- **Lightweight and fast**: Completes in under 5 seconds
+- **401 + 419 handling**: Both session expiry and CSRF token expiry are auto-retried
+- Runs every 1 minute (HIGH priority) in parallel scheduler
+
+**Usage:**
+
+```bash
+node daily-winloss.js        # Scrapes today's data
+```
+
+**Log file:** `daily-winloss-scraper.log`
+
+**See:** [daily-winloss.js](../daily-winloss.js), [401-ERROR-FIX.md](../401-ERROR-FIX.md)
+
+#### Betlist Scraper (High-Volume, Gap Detection)
+
+The [betlist-scraper.js](../src/scrapers/betlist-scraper.js) is designed for **300,000+ records per day** with production-grade reliability:
+
+**Key Features:**
+
+- **Smart time window**: Auto-calculates previous hour with 10-minute overlap
+- **Gap detection**: Queries DB for last scraped bet time; backfills missed windows automatically
+- **Batch inserts**: 1000 records per transaction (100x faster than individual inserts)
+- **Date-specific checkpoints**: `betlist-checkpoint-YYYYMMDD-YYYYMMDD.json` prevents collision between different date range runs
+- **24-hour checkpoint validity**: Longer window supports historical backfill sessions
+- **ON CONFLICT DO NOTHING**: Database-level duplicate prevention via `unique_betlist_record (refno, bet_datetime)`
+- **HTML parsing**: Extracts `username` and `game_name` from detail HTML column
+- **Currently DISABLED** in parallel scheduler (pending historical backfill) — run manually
+
+**Manual Usage:**
+
+```bash
+node betlist.js                                           # Auto mode (smart time window)
+node betlist.js "2026-01-07 14:00:00" "2026-01-07 15:10:00"  # Manual date range
+run-betlist-scraper.bat                                   # Windows batch wrapper
+```
+
+**Database schema:** `betlist_records` table with `UNIQUE (refno, bet_datetime)` constraint. Migrations 010–012 manage schema evolution.
+
+**Log file:** `betlist-scraper.log`
+
+**See:** [BETLIST_GUIDE.md](../BETLIST_GUIDE.md), [BETLIST_QUICKREF.md](../BETLIST_QUICKREF.md)
+
 ## Development Workflows
 
 ### Adding a New Scraper
@@ -831,6 +885,11 @@ npm run member-inquiry       # member-inquiry scraper
 node agent-winloss.js --date-from=2025-12-20 --date-to=2025-12-20
 node summary.js --date-from=2025-12-20 --date-to=2025-12-20
 
+# Betlist & daily-winloss (no npm scripts, run directly)
+node daily-winloss.js                                   # Today's daily W/L
+node betlist.js                                          # Auto time window
+node betlist.js "2026-01-07 14:00:00" "2026-01-07 15:10:00"  # Manual range
+
 # Resume from checkpoint (pagination scrapers)
 # Checkpoint files: member-banks-checkpoint.json, online-member-checkpoint.json
 # Valid for 1 hour - automatically resumes if scraper crashes
@@ -839,10 +898,11 @@ node scheduler.js --schedule="*/5 * * * *"  # Every 5 minutes
 
 **Key debugging artifacts:**
 
-- `scraper.log` / `summary-scraper.log` / `member-banks-scraper.log` / `online-member-scraper.log` / `member-inquiry-scraper.log` - Timestamped execution logs
+- `scraper.log` / `summary-scraper.log` / `member-banks-scraper.log` / `online-member-scraper.log` / `member-inquiry-scraper.log` / `daily-winloss-scraper.log` / `betlist-scraper.log` - Timestamped execution logs
 - `before_login.png` / `after_login.png` - Login flow screenshots
 - `session-cookies.json` - Saved authentication state
 - `member-banks-checkpoint.json` / `online-member-checkpoint.json` - Pagination checkpoints (auto-resume within 1 hour)
+- `betlist-checkpoint-YYYYMMDD-YYYYMMDD.json` - Betlist date-specific checkpoints (auto-resume within 24 hours)
 
 ### Production Deployment
 
@@ -1011,11 +1071,12 @@ The scraper validates database connection on startup - if connection fails, the 
 **Current scheduler configuration:**
 
 - `summary`: Every 1 minute (HIGH priority)
-- `daily-winloss`: Every 1 minute (NORMAL priority)
+- `daily-winloss`: Every 1 minute (HIGH priority)
 - `online-member`: **Every 3 minutes** (HIGH priority) - PRODUCTION-OPTIMIZED with indexes, browser recycling, and full-page scanning
 - `agent-winloss`: Every 5 minutes (NORMAL priority)
 - `member-banks`: Every 15 minutes (NORMAL priority)
 - `member-inquiry`: Every 15 minutes (NORMAL priority)
+- `betlist`: Every 1 hour at :00 (HIGH priority, 10-min overlap) — **currently DISABLED** in parallel scheduler pending historical backfill; run manually with `node betlist.js`
 
 **Scheduler features:**
 
@@ -1077,7 +1138,7 @@ class MemberScraper extends BaseScraper {
         date_from: dateFrom,
         date_to: dateTo,
         _token: token,
-      }
+      },
     );
     return response;
   }
@@ -1110,9 +1171,13 @@ scheduler.registerScraper({
 ## Additional Scraper Guides
 
 - [MEMBER_BANKS_GUIDE.md](../MEMBER_BANKS_GUIDE.md) - Member bank accounts scraper with pagination
+- [BETLIST_GUIDE.md](../BETLIST_GUIDE.md) - Betlist scraper with gap detection and batch inserts
+- [BETLIST_QUICKREF.md](../BETLIST_QUICKREF.md) - Betlist scraper quick reference
 - [DATABASE_GUIDE.md](../DATABASE_GUIDE.md) - PostgreSQL queries and schema details
 - [PM2_DEPLOYMENT.md](../PM2_DEPLOYMENT.md) - Production deployment best practices
 - [SCHEDULER_GUIDE.md](../SCHEDULER_GUIDE.md) - Scheduling and cron patterns
+- [401-ERROR-FIX.md](../401-ERROR-FIX.md) - 401 authentication error handling details
+- [ONLINE-MEMBER-OPTIMIZATIONS.md](../ONLINE-MEMBER-OPTIMIZATIONS.md) - Online member performance optimizations
 
 ### Changing Output Format
 
@@ -1135,7 +1200,7 @@ const fixedHtml = pageHtml.replace(
   .datagrid-view2 { overflow: auto !important; top: 9rem !important; }
   /* ... more fixes ... */
 </style>
-</head>`
+</head>`,
 );
 ```
 
@@ -1199,6 +1264,8 @@ This fixes negative margins and hidden rows that only work when loaded via the o
 14. **Graceful shutdown timeout**: If scrapers take longer than 5 minutes, increase `maxWaitTime` in `scheduler.gracefulShutdown()`. Check logs for which scraper is blocking shutdown.15. **Memory leaks in long-running processes**: The parallel scheduler automatically recycles browser every 6 hours (360 executions). If memory grows faster, check for leaked page/context references in scraper code.
 15. **Online-member data gaps**: With 10K+ members, ensure schedule interval is at least 3 minutes to prevent execution overlaps. Check logs for "execution in progress" warnings.
 16. **Slow database queries**: If queries take >100ms, verify indexes exist. Run `node migrate.js` to apply schema.sql or use `node run-migration.js migrations/008_add_online_members_indexes.sql` for specific indexes.
+17. **Betlist checkpoint collision**: If running multiple betlist date ranges simultaneously, checkpoints are filename-scoped (`betlist-checkpoint-YYYYMMDD-YYYYMMDD.json`) to prevent conflicts. Valid for 24 hours (longer for historical backfill).
+18. **Betlist duplicates**: `ON CONFLICT DO NOTHING` handles overlapping scrape windows at DB level. If stale duplicates exist from schema changes, run `node analyze-duplicates.js` for guidance.
 
 ## Performance Tuning
 
