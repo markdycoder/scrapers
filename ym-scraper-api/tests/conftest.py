@@ -122,6 +122,7 @@ class FakeDailyWinlossRepository:
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
+        _env_file=None,
         db_host="localhost",
         db_port=5432,
         db_name="yume_scraper",

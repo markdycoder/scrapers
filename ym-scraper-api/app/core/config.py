@@ -37,6 +37,13 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("YUME_DB_SSL_CA_PATH", "DB_SSL_CA_PATH"),
     )
+    db_ssl_reject_unauthorized: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "YUME_DB_SSL_REJECT_UNAUTHORIZED",
+            "DB_SSL_REJECT_UNAUTHORIZED",
+        ),
+    )
 
     db_pool_min_size: int = Field(default=1, alias="DAILY_WINLOSS_API_DB_POOL_MIN_SIZE")
     db_pool_max_size: int = Field(default=10, alias="DAILY_WINLOSS_API_DB_POOL_MAX_SIZE")
@@ -54,9 +61,18 @@ class Settings(BaseSettings):
     def build_ssl_context(self) -> ssl.SSLContext | bool:
         if not self.db_ssl:
             return False
-        if self.db_ssl_ca_path:
-            return ssl.create_default_context(cafile=self.db_ssl_ca_path)
-        return ssl.create_default_context()
+
+        context = (
+            ssl.create_default_context(cafile=self.db_ssl_ca_path)
+            if self.db_ssl_ca_path
+            else ssl.create_default_context()
+        )
+
+        if not self.db_ssl_reject_unauthorized:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+
+        return context
 
 
 @lru_cache

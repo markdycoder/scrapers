@@ -89,6 +89,14 @@ Required database variables come from either this project's `.env` or the siblin
 - `YUME_DB_USER` or `DB_USER`
 - `YUME_DB_PASSWORD` or `DB_PASSWORD`
 
+Optional SSL variables:
+
+- `YUME_DB_SSL` or `DB_SSL`
+- `YUME_DB_SSL_CA_PATH` or `DB_SSL_CA_PATH`
+- `YUME_DB_SSL_REJECT_UNAUTHORIZED` or `DB_SSL_REJECT_UNAUTHORIZED`
+
+When SSL is enabled, the API defaults `*_SSL_REJECT_UNAUTHORIZED` to `false` so it can connect to PostgreSQL instances that use a self-signed certificate chain, matching the Node scraper's behavior. Set it to `true` only when the server certificate can be validated by the system trust store or the CA path you provide.
+
 Optional API-specific overrides:
 
 - `DAILY_WINLOSS_API_DB_POOL_MIN_SIZE`
