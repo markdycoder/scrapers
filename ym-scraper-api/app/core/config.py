@@ -8,8 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_ROOT_DIR = Path(__file__).resolve().parents[2]
 ENV_FILES = (
-    str(API_ROOT_DIR / ".env"),
     str(API_ROOT_DIR.parent / "yume-scraper" / ".env"),
+    str(API_ROOT_DIR / ".env"),
 )
 
 
