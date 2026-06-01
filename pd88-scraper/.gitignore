@@ -1,0 +1,19 @@
+/node_modules
+.*/logs
+/logs
+.idea
+.vscode
+*.csv
+*.json
+.env
+.env.local
+/summary-*/
+/member-*/
+/other-*/
+/betlist-*/
+/credit-statement-*/
+/coverage
+/debug
+
+# Session storage
+.sessions/

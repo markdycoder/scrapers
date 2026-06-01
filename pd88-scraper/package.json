@@ -1,0 +1,38 @@
+{
+  "name": "paldo888-scraper",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "scrape": "node src/index.js",
+    "scrape:summary": "node src/index.js summary",
+    "scrape:member": "node src/index.js member",
+    "scrape:betlist": "node src/index.js betlist",
+    "scrape:credit-statement": "node src/index.js credit-statement",
+    "scrape:other": "node src/index.js other",
+    "scrape:all": "node src/index.js all",
+    "scrape:all:parallel": "node src/index.js all parallel",
+    "legacy:scrape": "node paldo-scraper.js",
+    "db:migrate": "node run-migrations.js",
+    "db:test": "node -e \"require('./src/config/database').testConnection().then(() => process.exit(0)).catch(() => process.exit(1))\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@2captcha/captcha-solver": "^1.3.0",
+    "backblaze-b2": "^1.7.1",
+    "csv-writer": "^1.6.0",
+    "dotenv": "^17.2.3",
+    "node-cron": "^4.2.1",
+    "pg": "^8.16.3",
+    "playwright": "^1.55.1"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "jest": "^30.2.0"
+  }
+}
