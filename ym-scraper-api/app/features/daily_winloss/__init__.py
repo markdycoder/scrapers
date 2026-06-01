@@ -1,0 +1,1 @@
+"""Daily win/loss feature package."""
