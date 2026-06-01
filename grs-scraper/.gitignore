@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+logs/
+!logs/.gitkeep
+
+# Environment variables (contains credentials)
+.env
+.env.*
+!.env.example
+
+# Session files (auto-regenerated on login)
+session-cookies-*.json
+session-info-*.json
+
+# Auth lock file
+.auth-lock
+
+# Output data files
+output/
+
+# Log files
+*.log
+
+# Playwright screenshots
+before_login.png
+after_login.png
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+*.swp
+*.swo
