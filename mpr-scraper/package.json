@@ -1,0 +1,48 @@
+{
+  "name": "mpr-scraper",
+  "version": "1.0.0",
+  "description": "MPR site scraper — member-report, summary, daily-winloss",
+  "type": "module",
+  "scripts": {
+    "member-report": "node member-report.js --site=mpr",
+    "summary": "node summary.js --site=mpr",
+    "daily-winloss": "node daily-winloss.js --site=mpr",
+    "scheduler": "node scheduler-parallel.js --site=mpr",
+    "only:member-report": "node scheduler-parallel.js --site=mpr --only=member-report",
+    "only:summary": "node scheduler-parallel.js --site=mpr --only=summary",
+    "only:daily-winloss": "node scheduler-parallel.js --site=mpr --only=daily-winloss",
+    "install-browser": "npx playwright install chromium",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.js",
+    "test:e2e": "vitest run --config vitest.e2e.config.js",
+    "test:all": "vitest run && vitest run --config vitest.integration.config.js",
+    "prod:start": "pm2 start ecosystem.config.cjs",
+    "prod:stop": "pm2 stop mpr-scraper",
+    "prod:restart": "pm2 restart mpr-scraper",
+    "prod:reload": "pm2 reload mpr-scraper",
+    "prod:logs": "pm2 logs mpr-scraper",
+    "prod:status": "pm2 status"
+  },
+  "keywords": [
+    "scraper",
+    "playwright",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.478.0",
+    "cross-env": "^7.0.3",
+    "date-fns": "^2.30.0",
+    "dotenv": "^16.3.1",
+    "node-cron": "^3.0.3",
+    "pg": "^8.11.3",
+    "playwright": "^1.40.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^1.6.1",
+    "vitest": "^1.6.1"
+  }
+}
